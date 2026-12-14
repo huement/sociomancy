@@ -197,6 +197,36 @@
     "review_language": "english",
     "pause_seconds": 1.5
   },
+  "itch": {
+    "tags": [
+      "ai-generated",
+      "vibe-coding",
+      "ai-code",
+      "llm",
+      "chatgpt"
+    ],
+    "sorts": [
+      "top-rated",
+      "popular"
+    ],
+    "pages": 2,
+    "read_game_pages": true
+  },
+  "hackernews": {
+    "queries": [
+      "vibe coded game",
+      "vibe-coded game",
+      "AI generated game",
+      "LLM game",
+      "game made with Claude",
+      "game made with Cursor"
+    ],
+    "search_game_names": true,
+    "hits_per_query": 100
+  },
+  "discover": {
+    "ignore_hosts": []
+  },
   "reddit": {
     "user_agent": "sociomancy/0.1 (ai games study; local research)",
     "search_game_names": true,

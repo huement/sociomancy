@@ -116,6 +116,14 @@ class Study:
     steam_reviews_per_game: int = 100
     steam_review_language: str = "english"
     steam_pause: float = 1.5
+    itch_tags: tuple[str, ...] = ()
+    itch_sorts: tuple[str, ...] = ("top-rated",)
+    itch_pages: int = 2
+    itch_read_game_pages: bool = True
+    hn_queries: tuple[str, ...] = ()
+    hn_search_game_names: bool = True
+    hn_hits_per_query: int = 100
+    discover_ignore_hosts: tuple[str, ...] = ()
 
     @property
     def raw_dir(self) -> Path:
@@ -250,6 +258,9 @@ def load_study(path: str | Path) -> Study:
     youtube = data.get("youtube") or {}
     scoring = data.get("scoring") or {}
     steam = data.get("steam") or {}
+    itch = data.get("itch") or {}
+    hackernews = data.get("hackernews") or {}
+    discover = data.get("discover") or {}
 
     subreddits = []
     for index, raw in enumerate(reddit.get("subreddits") or []):
@@ -317,4 +328,12 @@ def load_study(path: str | Path) -> Study:
         steam_reviews_per_game=int(steam.get("reviews_per_game", 100)),
         steam_review_language=str(steam.get("review_language") or "english"),
         steam_pause=float(steam.get("pause_seconds", 1.5)),
+        itch_tags=tuple(str(tag) for tag in itch.get("tags") or []),
+        itch_sorts=tuple(str(sort) for sort in itch.get("sorts") or ["top-rated"]),
+        itch_pages=int(itch.get("pages", 2)),
+        itch_read_game_pages=bool(itch.get("read_game_pages", True)),
+        hn_queries=tuple(str(query) for query in hackernews.get("queries") or []),
+        hn_search_game_names=bool(hackernews.get("search_game_names", True)),
+        hn_hits_per_query=int(hackernews.get("hits_per_query", 100)),
+        discover_ignore_hosts=tuple(str(host).lower() for host in discover.get("ignore_hosts") or []),
     )

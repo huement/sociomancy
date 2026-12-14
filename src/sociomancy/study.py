@@ -5,6 +5,7 @@
     uv run python src/sociomancy/study.py config/studies/gta6.json score
     uv run python src/sociomancy/study.py config/studies/ai_games.json discover-steam
     uv run python src/sociomancy/study.py config/studies/ai_games.json snapshot
+    uv run python src/sociomancy/study.py config/studies/ai_games.json discover
 """
 
 from __future__ import annotations
@@ -12,7 +13,10 @@ from __future__ import annotations
 import argparse
 from dataclasses import replace
 
+from sociomancy.sources.discover import discover_games
 from sociomancy.sources.google_trends import collect_trends
+from sociomancy.sources.hackernews import collect_hackernews
+from sociomancy.sources.itch import collect_itch
 from sociomancy.sources.metacritic import collect_metacritic
 from sociomancy.sources.reddit import collect_reddit
 from sociomancy.sources.score import score_collected
@@ -20,7 +24,7 @@ from sociomancy.sources.steam import collect_steam, discover_steam, snapshot_ste
 from sociomancy.sources.youtube import collect_youtube
 from sociomancy.studies.config import Study, load_study
 
-SOURCES = ("trends", "metacritic", "reddit", "youtube", "steam")
+SOURCES = ("trends", "metacritic", "reddit", "youtube", "steam", "itch", "hn")
 
 
 def _with_overrides(study: Study, args: argparse.Namespace) -> Study:
@@ -51,6 +55,10 @@ def _run_source(name: str, study: Study, refresh: bool) -> None:
         collect_youtube(study, refresh=refresh)
     elif name == "steam":
         collect_steam(study, refresh=refresh)
+    elif name == "itch":
+        collect_itch(study, refresh=refresh)
+    elif name == "hn":
+        collect_hackernews(study, refresh=refresh)
     else:
         raise ValueError(name)
 
@@ -84,6 +92,12 @@ def snapshot_command(args: argparse.Namespace) -> None:
     snapshot_steam(study)
 
 
+def discover_command(args: argparse.Namespace) -> None:
+    study = load_study(args.config)
+    print(f"Study {study.title} ({study.id}): links shared outside the roster")
+    discover_games(study, top=args.top)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Collect and score a study from a JSON config.")
     parser.add_argument("config", help="Path to a study JSON file, e.g. config/studies/gta6.json")
@@ -104,13 +118,17 @@ def build_parser() -> argparse.ArgumentParser:
     score.add_argument("--skip-complaints", action="store_true", help="Skip bart-large-mnli")
     score.set_defaults(func=score_command)
 
-    discover = sub.add_parser("discover-steam", help="Find Steam games with an AI disclosure")
-    discover.add_argument("--refresh", action="store_true", help="Re-read store pages already cached")
-    discover.add_argument("--pages", type=int, default=None, help="Override steam.discover_pages (50 games a page)")
-    discover.set_defaults(func=discover_steam_command)
+    steam_discover = sub.add_parser("discover-steam", help="Find Steam games with an AI disclosure")
+    steam_discover.add_argument("--refresh", action="store_true", help="Re-read store pages already cached")
+    steam_discover.add_argument("--pages", type=int, default=None, help="Override steam.discover_pages (50 games a page)")
+    steam_discover.set_defaults(func=discover_steam_command)
 
     snapshot = sub.add_parser("snapshot", help="Append Steam players and reviews for the roster (run daily)")
     snapshot.set_defaults(func=snapshot_command)
+
+    discover = sub.add_parser("discover", help="Suggest new roster games from links in collected Reddit, HN and itch data")
+    discover.add_argument("--top", type=int, default=30, help="How many candidates to print")
+    discover.set_defaults(func=discover_command)
     return parser
 
 
