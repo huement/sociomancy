@@ -71,9 +71,12 @@ class FakeSteam:
 
     pages = {111: STORE_PAGE, 222: PLAIN_PAGE, 333: PREGEN_PAGE}
 
-    def __init__(self, empty_reviews: int = 0):
+    def __init__(self, empty_reviews: int = 0, html_reviews: bool = False):
         self.calls: list[str] = []
         self.empty_reviews = empty_reviews  # appreviews answers this many times with an empty body
+        self.html_reviews = html_reviews  # appreviews answers with the store's HTML page
+        # The collector sends JSON requests on its own cookie-free session; use this fake for both.
+        steam._json_state.update({"session": self, "html_answers": 0})
 
     def get(self, url, params=None, headers=None, timeout=None):
         params = params or {}
@@ -86,6 +89,8 @@ class FakeSteam:
                 return FakeResponse(url, {"results_html": "", "total_count": 3})
             return FakeResponse(url, {"results_html": SEARCH_HTML, "total_count": 3})
         if url.startswith("https://store.steampowered.com/appreviews/"):
+            if self.html_reviews:
+                return FakeResponse(url, None, text='<!DOCTYPE html> <html class=" responsive DesktopUI">')
             if self.empty_reviews > 0:
                 self.empty_reviews -= 1
                 return FakeResponse(url, None, text="")
@@ -234,3 +239,21 @@ def test_discover_survives_empty_review_answers(study):
     frame = steam.discover_steam(study, session=FakeSteam(empty_reviews=99))
     assert list(frame["steam_appid"]) == [111, 333]
     assert list(frame["reviews_from"]) == ["appdetails", "appdetails"]
+
+
+def test_html_reviews_fall_back_without_waiting_and_stop_asking(study, monkeypatch, capsys):
+    monkeypatch.setattr(steam, "JSON_WAITS", (60, 60))  # a retry would hang the test
+    fake = FakeSteam(html_reviews=True)
+    for appid in (111, 222, 333, 111, 222):
+        assert steam.fetch_review_summary(fake, appid)["reviews_from"] == "appdetails"
+    review_calls = [url for url in fake.calls if "/appreviews/" in url]
+    assert len(review_calls) == steam.APPREVIEWS_GIVE_UP
+    out = capsys.readouterr().out
+    assert "from https://store.steampowered.com/appreviews/111" in out
+    assert "using appdetails for the rest of this run" in out
+
+
+def test_json_session_has_no_store_cookies():
+    session = steam.json_session()
+    assert not session.cookies
+    assert session.headers["Accept"] == "application/json"
