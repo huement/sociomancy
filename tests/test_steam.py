@@ -257,3 +257,19 @@ def test_json_session_has_no_store_cookies():
     session = steam.json_session()
     assert not session.cookies
     assert session.headers["Accept"] == "application/json"
+
+
+def test_reviews_file_written_even_when_empty(study):
+    frame = steam.collect_steam_reviews(study, session=FakeSteam(), appids={})
+    assert frame.empty
+    saved = pd.read_csv(study.processed_dir / "steam_reviews.csv")
+    assert saved.empty and "item_id" in saved.columns
+    assert not (study.raw_dir / "steam_reviews_raw.json").exists()  # nothing worth caching
+
+
+def test_empty_review_cache_is_fetched_again(study):
+    study.ensure_dirs()
+    (study.raw_dir / "steam_reviews_raw.json").write_text('{"suck_up": {"appid": 333, "reviews": []}}')
+    frame = steam.collect_steam_reviews(study, session=FakeSteam(), appids={"suck_up": 333})
+    assert list(frame["item_id"]) == ["steam:review_10"]
+    assert '"recommendationid": "10"' in (study.raw_dir / "steam_reviews_raw.json").read_text()

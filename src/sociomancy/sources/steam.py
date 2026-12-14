@@ -36,7 +36,7 @@ import pandas as pd
 import requests
 from bs4 import BeautifulSoup
 
-from sociomancy.sources.cache import cached_fetch, clean_text, http_get_json
+from sociomancy.sources.cache import clean_text, http_get_json
 from sociomancy.sources.windows import iso_day
 from sociomancy.studies.config import Game, Study
 
@@ -502,6 +502,12 @@ def summarize_snapshots(study: Study, frame: pd.DataFrame) -> pd.DataFrame:
     return summary
 
 
+REVIEW_COLUMNS = [
+    "item_id", "source", "kind", "text", "engagement", "created_at", "day", "window", "group",
+    "thread_id", "post_title", "permalink", "game_id", "game_ids", "voted_up", "playtime_hours",
+]
+
+
 def review_rows(study: Study, game: Game, appid: int, reviews: list[dict]) -> list[dict]:
     rows = []
     for review in reviews:
@@ -587,19 +593,39 @@ def collect_steam_reviews(
         return out
 
     print("Collecting Steam reviews...")
-    raw = cached_fetch(study.raw_dir / "steam_reviews_raw.json", refresh, fetch)
+    cache = study.raw_dir / "steam_reviews_raw.json"
+    raw = None
+    if cache.exists() and not refresh:
+        raw = json.loads(cache.read_text(encoding="utf-8"))
+        if any(entry.get("reviews") for entry in raw.values()):
+            print(f"  [cache] Loaded {cache}")
+        else:
+            # An earlier run cached nothing (for example while appreviews sent HTML). Try again.
+            print(f"  [cache] {cache} has no reviews; fetching again")
+            raw = None
+    if raw is None:
+        raw = fetch()
+        if any(entry.get("reviews") for entry in raw.values()):
+            cache.write_text(json.dumps(raw, indent=2, default=str), encoding="utf-8")
+            print(f"  [saved] Cached raw response to {cache}")
+
     games = {game.id: game for game in study.games}
     rows = []
     for game_id, entry in raw.items():
         if game_id in games:
             rows.extend(review_rows(study, games[game_id], int(entry["appid"]), entry.get("reviews") or []))
-    frame = pd.DataFrame(rows)
-    if frame.empty:
-        print("  [warn] No Steam reviews in the study window.")
-        return frame
+    frame = pd.DataFrame(rows, columns=REVIEW_COLUMNS)
     frame = frame.drop_duplicates(subset=["item_id"]).reset_index(drop=True)
     out = study.processed_dir / "steam_reviews.csv"
+    # Written even when empty, so `score` sees the step ran.
     frame.to_csv(out, index=False)
+    if frame.empty:
+        fetched = sum(len(entry.get("reviews") or []) for entry in raw.values())
+        print(
+            f"  [warn] No Steam reviews in the study window. {len(raw)} roster games had a Steam appid, "
+            f"{fetched} reviews came back. Add steam_appid to roster games (see steam_appids.csv), "
+            "or widen the study window."
+        )
     print(f"  [saved] {out} ({len(frame)} reviews)")
     return frame
 

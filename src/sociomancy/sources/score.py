@@ -43,9 +43,12 @@ def _load_texts(study: Study) -> pd.DataFrame:
     for name, filename in TEXT_FILES.items():
         path = study.processed_dir / filename
         if not path.exists():
-            print(f"  [skip] {path} not found. Run collect for {name} first.")
+            print(f"  [skip] no {name} text: {path} not found (run `collect --source {name}` if the study uses it)")
             continue
         frame = pd.read_csv(path)
+        if frame.empty:
+            print(f"  [skip] no {name} text: {path} is empty")
+            continue
         missing = [col for col in REQUIRED if col not in frame.columns]
         if missing:
             raise RuntimeError(f"{path} is missing columns: {', '.join(missing)}")
