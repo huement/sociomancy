@@ -443,7 +443,18 @@ uv run python src/sociomancy/study.py config/studies/ai_games.json discover --to
 
 ```bash
 uv run python src/sociomancy/study.py config/studies/ai_games.json rank
-uv run python src/charts/build_charts.py --study ai_games --leaderboard --png
+```
+
+#### Charts and videos
+
+`chart-specs` writes one chart spec per chart the collected data supports to `data/processed/{id}/charts/`, and `build_charts.py --from` renders them, as MP4 by default or PNG with `--png`. `scripts/run_study.sh charts` does all three; `charts-png` skips the videos.
+
+Up to 16 charts: a leaderboard and a "where the score comes from" breakdown per segment, Reddit score per game and posts per subreddit, Hacker News points, most-rated itch.io games, Steam players now, reviews and players over time, most-reviewed AI-disclosed Steam games, live vs pre-made and what-AI-made splits (after `classify`), most-shared links not in the roster, sentiment per game and the complaint mix (after `score`). A chart is skipped when its data is missing.
+
+```bash
+uv run python src/sociomancy/study.py config/studies/ai_games.json chart-specs
+uv run python src/charts/build_charts.py --from data/processed/ai_games/charts -o output_charts/ai_games
+uv run python src/charts/build_charts.py --from data/processed/ai_games/charts -o output_charts/ai_games --png
 ```
 
 - `leaderboard.csv` — rank, reach score, every raw metric and its percentile, and which metrics were used.

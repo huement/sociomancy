@@ -29,7 +29,8 @@ describe() {
     discover)       echo "Suggest new roster games from shared links" ;;
     score)          echo "Toxicity, sentiment and complaint labels (local models)" ;;
     rank)           echo "Per-segment reach leaderboard" ;;
-    charts)         echo "Leaderboard and Steam player charts as PNG" ;;
+    charts)         echo "Every chart the data supports, as MP4 videos and PNG stills" ;;
+    charts-png)     echo "Every chart as PNG stills only (faster)" ;;
     *)              return 1 ;;
   esac
 }
@@ -44,13 +45,25 @@ run_step() {
     discover)             "${study_cmd[@]}" discover ;;
     score)                "${study_cmd[@]}" score ;;
     rank)                 "${study_cmd[@]}" rank ;;
-    charts)               uv run python src/charts/build_charts.py --study "$STUDY_ID" --leaderboard --png ;;
+    charts|charts-png)
+      "${study_cmd[@]}" chart-specs || return 1
+      local specs="data/processed/$STUDY_ID/charts"
+      local out="output_charts/$STUDY_ID"
+      if ! ls "$specs"/*.json >/dev/null 2>&1; then
+        echo "No chart data yet. Run the collect steps, rank and score first." >&2
+        return 1
+      fi
+      if [[ "$1" == "charts" ]]; then
+        uv run python src/charts/build_charts.py --from "$specs" -o "$out" || return 1
+      fi
+      uv run python src/charts/build_charts.py --from "$specs" -o "$out" --png
+      ;;
   esac
 }
 
 if [[ "${1:-}" == "--list" || "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
   echo "Steps (default order):"
-  for step in "${ALL_STEPS[@]}" snapshot; do
+  for step in "${ALL_STEPS[@]}" charts-png snapshot; do
     printf "  %-15s %s\n" "$step" "$(describe "$step")"
   done
   exit 0
