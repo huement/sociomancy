@@ -915,7 +915,6 @@ def generate_study_charts(
     )
 
 
-<<<<<<< Updated upstream
 SEGMENT_NAMES = {
     "built_with_ai": "Built With AI",
     "runtime_ai": "AI at Runtime",
@@ -988,7 +987,9 @@ def generate_leaderboard_charts(
                 },
                 out_dir / f"steam_players.{ext}",
                 as_png=as_png,
-=======
+            )
+
+
 # ---------------------------------------------------------------------------
 # Mode D: Chart specs (one JSON object, a list, or a folder of JSON files)
 # ---------------------------------------------------------------------------
@@ -1256,7 +1257,6 @@ def generate_charts_from_specs(
                 output_path,
                 as_png=as_png,
                 duration=spec["duration"],
->>>>>>> Stashed changes
             )
 
 
