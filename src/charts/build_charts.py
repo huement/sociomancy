@@ -915,6 +915,7 @@ def generate_study_charts(
     )
 
 
+<<<<<<< Updated upstream
 SEGMENT_NAMES = {
     "built_with_ai": "Built With AI",
     "runtime_ai": "AI at Runtime",
@@ -987,6 +988,275 @@ def generate_leaderboard_charts(
                 },
                 out_dir / f"steam_players.{ext}",
                 as_png=as_png,
+=======
+# ---------------------------------------------------------------------------
+# Mode D: Chart specs (one JSON object, a list, or a folder of JSON files)
+# ---------------------------------------------------------------------------
+# Wrapper fields stay out of the ECharts option. "type" picks light defaults
+# (bar radius, axis tooltip). The drawing itself is whatever "option" says.
+CHART_TYPE_ALIASES = {
+    "bar": "bar",
+    "bar_chart": "bar",
+    "line": "line",
+    "line_chart": "line",
+    "pie": "pie",
+    "pie_chart": "pie",
+    "donut": "pie",
+    "donut_chart": "pie",
+    "scatter": "scatter",
+    "scatter_chart": "scatter",
+    "radar": "radar",
+    "radar_chart": "radar",
+    "option": "option",
+    "echarts": "option",
+}
+_SPEC_ONLY_KEYS = ("type", "subtitle", "badge", "filename", "id", "name", "duration", "colors")
+
+
+def _spec_series(option: dict) -> list[dict]:
+    series = option.get("series") or []
+    if isinstance(series, dict):
+        return [series]
+    if isinstance(series, list):
+        return [item for item in series if isinstance(item, dict)]
+    return []
+
+
+def _frame_text(value) -> str:
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, dict):
+        return str(value.get("text") or "").strip()
+    return ""
+
+
+def _apply_colors(option: dict, colors: list) -> None:
+    """Paint a chart-local palette. One series uses one color per category.
+
+    Several series use one color per series. Colors already set inside the
+    option are left alone. The library theme still styles axes and type.
+    """
+    if not colors:
+        return
+    series = _spec_series(option)
+    if len(series) == 1 and isinstance(series[0].get("data"), list):
+        data = series[0]["data"]
+        if len(data) == len(colors):
+            painted = []
+            for value, color in zip(data, colors):
+                if isinstance(value, dict):
+                    item = dict(value)
+                    style = dict(item.get("itemStyle") or {})
+                    style.setdefault("color", color)
+                    item["itemStyle"] = style
+                    painted.append(item)
+                else:
+                    painted.append({"value": value, "itemStyle": {"color": color}})
+            series[0]["data"] = painted
+            return
+    if len(series) == len(colors):
+        for item, color in zip(series, colors):
+            style = item.setdefault("itemStyle", {})
+            if isinstance(style, dict):
+                style.setdefault("color", color)
+
+
+def _is_chart_payload(data) -> bool:
+    items = data if isinstance(data, list) else [data]
+    if not items or not all(isinstance(item, dict) for item in items):
+        return False
+
+    def one(item: dict) -> bool:
+        option = item.get("option")
+        if isinstance(option, dict) and isinstance(option.get("series"), (list, dict)):
+            return True
+        return isinstance(item.get("series"), (list, dict))
+
+    return all(one(item) for item in items)
+
+
+def _apply_option_defaults(option: dict) -> None:
+    """Fill style keys the hand-written study templates always set. Existing keys win."""
+    option.setdefault("animationDuration", 1400)
+    series = _spec_series(option)
+    kinds = {item.get("type") for item in series}
+    if kinds & {"bar", "line", "scatter"}:
+        pointer = "shadow" if kinds <= {"bar"} else "line"
+        option.setdefault("tooltip", {"trigger": "axis", "axisPointer": {"type": pointer}})
+        option.setdefault("grid", {"left": 80, "right": 48, "top": 72, "bottom": 72})
+    elif "pie" in kinds:
+        option.setdefault("tooltip", {"trigger": "item"})
+    if sum(1 for item in series if item.get("name")) > 1:
+        option.setdefault("legend", {"top": 8, "textStyle": {"color": "#d4d4d8", "fontSize": 14}})
+    for item in series:
+        if item.get("type") != "bar":
+            continue
+        item.setdefault("barMaxWidth", 64)
+        style = item.setdefault("itemStyle", {})
+        if isinstance(style, dict):
+            style.setdefault("borderRadius", [6, 6, 0, 0])
+    for axis_key in ("xAxis", "yAxis"):
+        axis = option.get(axis_key)
+        axes = axis if isinstance(axis, list) else [axis]
+        for ax in axes:
+            if isinstance(ax, dict) and ax.get("name"):
+                ax.setdefault("nameTextStyle", {"color": "#a1a1aa"})
+
+
+def normalize_chart_spec(data: dict, source_stem: str) -> dict:
+    """Accept either a wrapped spec or a bare ECharts option.
+
+    Wrapped::
+
+        {"type": "bar", "title": "...", "subtitle": "...", "badge": "...",
+         "colors": ["#3DDC84", "#f9445a"], "option": {...}}
+
+    Bare options keep working. ``title.text`` becomes the frame title and is
+    removed so the plot does not draw a second title. ``series[].type`` is the
+    chart type when ``type`` is omitted.
+    """
+    if not isinstance(data, dict):
+        raise ValueError(f"{source_stem}: each chart spec must be a JSON object")
+
+    if isinstance(data.get("option"), dict):
+        option = json.loads(json.dumps(data["option"]))
+        title = _frame_text(data.get("title"))
+        subtitle = str(data.get("subtitle") or "").strip()
+        badge = str(data.get("badge") or "SOCIOMANCY")
+        raw_type = data.get("type")
+        filename = data.get("filename") or data.get("id") or data.get("name") or source_stem
+        duration = data.get("duration", DURATION)
+        colors = data.get("colors") or []
+    else:
+        option = {key: value for key, value in data.items() if key not in _SPEC_ONLY_KEYS}
+        title = ""
+        subtitle = str(data.get("subtitle") or "").strip()
+        badge = str(data.get("badge") or "SOCIOMANCY")
+        raw_type = data.get("type")
+        filename = data.get("filename") or data.get("id") or data.get("name") or source_stem
+        duration = data.get("duration", DURATION)
+        colors = data.get("colors") or []
+
+    embedded_title = option.pop("title", None)
+    if not title:
+        title = _frame_text(embedded_title)
+    if not subtitle and isinstance(embedded_title, dict):
+        subtitle = str(embedded_title.get("subtext") or "").strip()
+
+    series = _spec_series(option)
+    if not series:
+        raise ValueError(f"{source_stem}: spec needs option.series")
+    missing = [item.get("name") or "series" for item in series if not item.get("type")]
+    if missing:
+        raise ValueError(f"{source_stem}: each series needs a type (bar, line, pie, scatter, radar)")
+
+    inferred = next((item["type"] for item in series if item.get("type")), None)
+    if raw_type:
+        chart_type = CHART_TYPE_ALIASES.get(str(raw_type).strip().lower())
+        if chart_type is None:
+            known = ", ".join(sorted(set(CHART_TYPE_ALIASES)))
+            raise ValueError(f"{source_stem}: unknown type '{raw_type}'. Use one of: {known}")
+    else:
+        chart_type = CHART_TYPE_ALIASES.get(str(inferred).lower(), "option")
+
+    try:
+        duration = float(duration)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{source_stem}: duration must be a number of seconds") from exc
+
+    safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", str(filename)).strip("._") or source_stem
+    if colors and (not isinstance(colors, list) or not all(isinstance(color, str) for color in colors)):
+        raise ValueError(f"{source_stem}: colors must be a list of color strings")
+    _apply_colors(option, colors)
+    _apply_option_defaults(option)
+    return {
+        "type": chart_type,
+        "title": title or safe_name,
+        "subtitle": subtitle,
+        "badge": badge,
+        "filename": safe_name,
+        "duration": duration,
+        "option": option,
+    }
+
+
+def _spec_paths(source: Path) -> list[Path]:
+    if source.is_file():
+        if source.suffix.lower() != ".json":
+            raise ValueError(f"{source} is not a .json file")
+        return [source]
+    if source.is_dir():
+        found = sorted(path for path in source.glob("*.json") if path.is_file())
+        if not found:
+            raise FileNotFoundError(f"No JSON files in {source}")
+        return found
+    raise FileNotFoundError(f"No such file or folder: {source}")
+
+
+def _read_json(path: Path):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{path}: invalid JSON ({exc.msg}, line {exc.lineno})") from exc
+
+
+def _load_chart_specs(path: Path) -> list[dict]:
+    data = _read_json(path)
+    if not _is_chart_payload(data):
+        raise ValueError(f"{path}: not a chart spec (needs series, or option.series)")
+    items = data if isinstance(data, list) else [data]
+    if not items:
+        raise ValueError(f"{path}: chart list is empty")
+    specs = []
+    for index, item in enumerate(items, start=1):
+        fallback = path.stem if len(items) == 1 else f"{path.stem}_{index}"
+        specs.append(normalize_chart_spec(item, fallback))
+    return specs
+
+
+def generate_charts_from_specs(
+    source: str,
+    output_dir_base: str = "./output_charts",
+    as_png: bool = False,
+):
+    """Render a chart spec file, or every JSON file in a folder."""
+    paths = _spec_paths(Path(source))
+    out_dir = Path(output_dir_base)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    ext = "png" if as_png else "mp4"
+    seen: dict[str, Path] = {}
+
+    chart_paths = []
+    for path in paths:
+        if len(paths) > 1 and not _is_chart_payload(_read_json(path)):
+            print(f"[*] Skipping {path.name} (not a chart spec)")
+            continue
+        chart_paths.append(path)
+    if not chart_paths:
+        raise FileNotFoundError(f"No chart specs in {source}")
+
+    for path in chart_paths:
+        for spec in _load_chart_specs(path):
+            previous = seen.get(spec["filename"])
+            if previous is not None:
+                raise ValueError(
+                    f"Duplicate chart filename '{spec['filename']}' in {path} and {previous}"
+                )
+            seen[spec["filename"]] = path
+            output_path = out_dir / f"{spec['filename']}.{ext}"
+            print(f"[*] {path.name} → {output_path} ({spec['type']})")
+            render_chart(
+                "option.html",
+                {
+                    "title": spec["title"],
+                    "subtitle": spec["subtitle"],
+                    "badge": spec["badge"],
+                    "option": spec["option"],
+                },
+                output_path,
+                as_png=as_png,
+                duration=spec["duration"],
+>>>>>>> Stashed changes
             )
 
 
@@ -1011,6 +1281,12 @@ if __name__ == "__main__":
         help="Study id (e.g. gta6). Reads data/processed/{id}/ and writes output_charts/{id}/.",
     )
     parser.add_argument(
+        "--from",
+        dest="from_path",
+        type=str,
+        help="Chart spec JSON file, or a folder of them. See chart_builder.sh.",
+    )
+    parser.add_argument(
         "-o",
         "--output-dir",
         type=str,
@@ -1029,8 +1305,9 @@ if __name__ == "__main__":
     )
     args = parser.parse_args()
 
-    if args.topics and args.study:
-        parser.error("Pass either --topics or --study, not both.")
+    modes = [bool(args.topics), bool(args.study), bool(args.from_path), bool(args.handle)]
+    if sum(modes) > 1:
+        parser.error("Pass only one of: a channel handle, --topics, --study, or --from.")
     if args.topics:
         out_path = "./output_charts/topics" if args.output_dir == "./output_charts" else args.output_dir
         generate_topic_charts(output_dir_base=out_path, as_png=args.png)
@@ -1038,9 +1315,11 @@ if __name__ == "__main__":
         generate_leaderboard_charts(args.study, output_dir_base=args.output_dir, as_png=args.png)
     elif args.study:
         generate_study_charts(args.study, output_dir_base=args.output_dir, as_png=args.png)
+    elif args.from_path:
+        generate_charts_from_specs(args.from_path, output_dir_base=args.output_dir, as_png=args.png)
     elif args.handle:
         generate_all_channel_charts(
             args.handle, output_dir_base=args.output_dir, as_png=args.png
         )
     else:
-        parser.error("Provide a channel handle, or pass --topics or --study.")
+        parser.error("Provide a channel handle, or pass --topics, --study, or --from.")

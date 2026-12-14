@@ -8,15 +8,29 @@ The library analyzes individual YouTube channels and, separately, topic-level tr
 
 ## Download | Analyze | Present
 
+![docs/act1-vibe-shift.gif](docs/act1-vibe-shift.gif)
+
+## Types Of Studies
+
+Each time a new study is done, the repository gets that much more useful. Some of the studies that have been done are.
+
 ### YouTube Creator Analytics Pipeline
 
 An end-to-end data processing and machine learning pipeline that fetches YouTube channel and comment data via the YouTube Data API v3, processes text through local ONNX Transformer models, and outputs statistical analytics on community health, audience retention depth, and engagement authenticity.
 
 ![preview](preview.gif)
 
-### Multi-channel Trend Analysis
+### Multi-channel Classification and Comparisons
 
 This codebase also has the ability to pull in data from Reddit, Metacritic, Google Trends etc. and measure toxicity, perform keyword classification, and loads of other local AI powered analysis. Ideally everything the library does is local, and does not and will not require a paid account anywhere. Further more, the graphs that are created can either be static PNGs, or animated MP4 version, perfect for multimedia presentations. 
+
+![5-pillars](5-pillars.jpeg)
+
+### Trend Analysis with Sentiment Calculations 
+
+Using the Google Trends API paired with local at Sentiment classification models, you can estimate search volume for and against a topic, or compare multiple topics.
+
+![docs/launch_dropoff_web.png](docs/launch_dropoff_web.png)
 
 ---
 

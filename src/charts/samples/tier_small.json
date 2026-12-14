@@ -1,0 +1,26 @@
+{
+  "type": "bar",
+  "title": "SMALL CHANNELS",
+  "subtitle": "All comments versus the most-liked comments",
+  "badge": "TOXICITY",
+  "colors": ["#3DDC84", "#f9445a"],
+  "option": {
+    "xAxis": {
+      "type": "category",
+      "data": ["All comments", "Top comments"]
+    },
+    "yAxis": {
+      "type": "value",
+      "name": "% toxic",
+      "max": 15,
+      "axisLabel": { "formatter": "{value}%" }
+    },
+    "series": [
+      {
+        "type": "bar",
+        "name": "Toxicity",
+        "data": [8.0, 12.8]
+      }
+    ]
+  }
+}

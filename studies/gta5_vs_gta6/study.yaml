@@ -1,0 +1,235 @@
+id: gta5_vs_gta6
+title: "GTA 5 vs GTA 6"
+output_dir: output
+formats: [png, mp4, ogv] # Dark-framed PNG + MP4 + Godot-ready Theora OGV
+duration: 3.5
+
+# All tables are written by prepare.py (uv run sociomancy prepare gta5_vs_gta6).
+datasets:
+  trends_alltime: data/trends_alltime.csv
+  launch_daily: data/trends_launch_daily.csv
+  runway: data/trends_runway_weekly.csv
+  retention: data/retention.csv
+  region_share: data/trends_region_share.csv
+  headline: data/sentiment_headline.csv
+  net: data/net_by_window.csv
+  versus: data/versus_stance.csv
+  videos: data/scored_youtube_videos.csv
+
+charts:
+  # ---------------- Attention: Google Trends ----------------
+  - id: trends_alltime
+    type: line
+    dataset: trends_alltime
+    title: "GTA 5 vs GTA 6: Search Interest Since 2010"
+    subtitle: "Google web search, both games on one shared scale (monthly)"
+    badge: "GOOGLE TRENDS"
+    x: month
+    y: ["GTA 5", "GTA 6"]
+    colors: ["#5cd7c1", "#f9445a"]
+    y_label: "Interest"
+    smooth: false
+    show_symbols: false
+    mark_lines:
+      - { x: "2013-09", label: "GTA 5 launch", color: "#5cd7c1" }
+      - { x: "2026-11", label: "GTA 6 launch", color: "#f9445a" }
+
+  - id: region_share
+    type: stacked_bar
+    horizontal: true
+    dataset: region_share
+    sort_by: rank
+    ascending: true
+    top_n: 20
+    title: "Who Searched for Which Game?"
+    subtitle: "Share of all GTA 5 + GTA 6 searches since 2010, top 20 countries by interest"
+    badge: "TRENDS · COUNTRIES"
+    x: country
+    y: [gta5_share, gta6_share]
+    labels: ["GTA 5", "GTA 6"]
+    colors: ["#5cd7c1", "#f9445a"]
+    y_suffix: "%"
+    y_max: 100
+
+  - id: launch_dropoff_web
+    type: line
+    dataset: launch_daily
+    title: "The Launch Drop-Off"
+    subtitle: "Daily Google searches as % of each game's own launch peak, aligned on launch day"
+    badge: "TRENDS · DROP-OFF"
+    x: days_from_launch
+    x_label: "Days from launch"
+    y: [gta5_web, gta6_web]
+    labels: ["GTA 5 (2013)", "GTA 6 (2026)"]
+    colors: ["#5cd7c1", "#f9445a"]
+    y_suffix: "%"
+    y_max: 100
+    show_symbols: false
+    mark_lines:
+      - { x: "0", label: "Launch" }
+      - { y: 50, label: "Half of peak" }
+
+  - id: launch_dropoff_youtube
+    type: line
+    dataset: launch_daily
+    title: "The Launch Drop-Off on YouTube Search"
+    subtitle: "Daily YouTube searches as % of each game's own launch peak"
+    badge: "TRENDS · YOUTUBE"
+    x: days_from_launch
+    x_label: "Days from launch"
+    y: [gta5_youtube, gta6_youtube]
+    labels: ["GTA 5 (2013)", "GTA 6 (2026)"]
+    colors: ["#5cd7c1", "#f9445a"]
+    y_suffix: "%"
+    y_max: 100
+    show_symbols: false
+    mark_lines:
+      - { x: "0", label: "Launch" }
+      - { y: 50, label: "Half of peak" }
+
+  - id: retention
+    type: bar
+    dataset: retention
+    filter: "gta5 == gta5" # drop horizons with no data (NaN != NaN)
+    title: "How Much Interest Was Left?"
+    subtitle: "Search interest N days after launch, as % of the launch peak (blank = not reached yet)"
+    badge: "TRENDS · RETENTION"
+    x: horizon
+    y: [gta5, gta6]
+    labels: ["GTA 5", "GTA 6"]
+    colors: ["#5cd7c1", "#f9445a"]
+    y_suffix: "%"
+    y_max: 100
+    show_values: true
+
+  - id: hype_runway
+    type: line
+    dataset: runway
+    title: "The Hype Runway"
+    subtitle: "Weekly searches from 3 years before launch, each game as % of its own peak"
+    badge: "TRENDS · HYPE"
+    x: weeks_from_launch
+    x_label: "Weeks from launch"
+    y: [gta5, gta6]
+    labels: ["GTA 5", "GTA 6"]
+    colors: ["#5cd7c1", "#f9445a"]
+    y_suffix: "%"
+    y_max: 100
+    smooth: false
+    show_symbols: false
+    mark_lines:
+      - { x: "0", label: "Launch" }
+
+  # ---------------- Discourse: positive vs negative ----------------
+  - id: discourse_videos
+    type: stacked_bar
+    horizontal: true
+    dataset: headline
+    filter: "source == 'yt_title'"
+    sort_by: [game, window_order]
+    ascending: true
+    title: "How YouTube Talks About Each Game"
+    subtitle: "Tone of video titles + descriptions (share of videos)"
+    badge: "YOUTUBE · TONE"
+    x: label
+    y: [positive_pct, neutral_pct, negative_pct]
+    labels: ["Positive", "Neutral", "Negative"]
+    colors: ["#83c683", "#71717a", "#f9445a"]
+    y_suffix: "%"
+    y_max: 100
+
+  - id: discourse_videos_by_views
+    type: stacked_bar
+    horizontal: true
+    dataset: headline
+    filter: "source == 'yt_title'"
+    sort_by: [game, window_order]
+    ascending: true
+    title: "What Viewers Actually Saw"
+    subtitle: "Same videos, weighted by view count"
+    badge: "YOUTUBE · VIEW-WEIGHTED"
+    x: label
+    y: [positive_pct_views, neutral_pct_views, negative_pct_views]
+    labels: ["Positive", "Neutral", "Negative"]
+    colors: ["#83c683", "#71717a", "#f9445a"]
+    y_suffix: "%"
+    y_max: 100
+
+  - id: discourse_comments
+    type: stacked_bar
+    horizontal: true
+    dataset: headline
+    filter: "source == 'yt_comment'"
+    sort_by: [game, window_order]
+    ascending: true
+    title: "The Comment Section"
+    subtitle: "Tone of top comments posted within 30 days of each window, on the most-viewed videos"
+    badge: "YOUTUBE · COMMENTS"
+    x: label
+    y: [positive_pct, neutral_pct, negative_pct]
+    labels: ["Positive", "Neutral", "Negative"]
+    colors: ["#83c683", "#71717a", "#f9445a"]
+    y_suffix: "%"
+    y_max: 100
+
+  - id: discourse_reddit
+    type: stacked_bar
+    horizontal: true
+    dataset: headline
+    filter: "source == 'reddit_post'"
+    sort_by: [game, window_order]
+    ascending: true
+    title: "Reddit, Then and Now"
+    subtitle: "Tone of Reddit posts about each game (Arctic Shift archive)"
+    badge: "REDDIT · TONE"
+    x: label
+    y: [positive_pct, neutral_pct, negative_pct]
+    labels: ["Positive", "Neutral", "Negative"]
+    colors: ["#83c683", "#71717a", "#f9445a"]
+    y_suffix: "%"
+    y_max: 100
+
+  - id: net_sentiment
+    type: bar
+    dataset: net
+    title: "Net Sentiment at the Same Point in Each Launch"
+    subtitle: "YouTube videos: % positive minus % negative (above 0 = more positive)"
+    badge: "NET SENTIMENT"
+    x: window_label
+    y: [yt_title_gta5, yt_title_gta6]
+    labels: ["GTA 5", "GTA 6"]
+    colors: ["#5cd7c1", "#f9445a"]
+    y_label: "Net (pp)"
+    show_values: true
+
+  - id: versus_videos
+    type: donut
+    dataset: versus
+    title: "When a Video Names Both Games"
+    subtitle: "Which game the GTA 5 vs GTA 6 videos come down on"
+    badge: "YOUTUBE · VERSUS"
+    x: stance
+    y: count
+    colors: ["#5cd7c1", "#f9445a", "#71717a"] # Favors GTA 5, Favors GTA 6, Neutral
+
+  - id: words_negative_gta6
+    type: wordcloud
+    dataset: videos
+    filter: "game == 'GTA 6' and polarity == 'Negative'"
+    title: "What the Negative GTA 6 Videos Say"
+    subtitle: "Words in titles of GTA 6 videos with a negative tone"
+    badge: "GTA 6 · WORDS"
+    text_column: title
+    extra_stopwords: ["gta", "gta6", "vi", "6", "grand", "theft", "auto", "rockstar", "game"]
+    top_n: 60
+
+  - id: words_negative_gta5
+    type: wordcloud
+    dataset: videos
+    filter: "game == 'GTA 5' and polarity == 'Negative'"
+    title: "What the Negative GTA 5 Videos Say"
+    subtitle: "Words in titles of GTA 5 videos with a negative tone"
+    badge: "GTA 5 · WORDS"
+    text_column: title
+    extra_stopwords: ["gta", "gta5", "v", "5", "grand", "theft", "auto", "rockstar", "game"]
+    top_n: 60

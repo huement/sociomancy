@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block subtitle %}{{ subtitle }}{% endblock %}
+{% block badge %}{{ badge }}{% endblock %}
+
+{% block chart_script %}
+myChart.setOption({{ option | tojson }});
+{% endblock %}

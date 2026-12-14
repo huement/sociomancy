@@ -1,0 +1,92 @@
+id: gta6
+title: "GTA 6 Launch Study"
+output_dir: output
+formats: [png, mp4, ogv] # Dark-framed PNG + MP4 + Godot-ready Theora OGV
+
+datasets:
+  trends: ../../data/processed/gta6/google_trends.csv
+  trends_region: ../../data/processed/gta6/google_trends_region.csv
+  channel_tiers: ../../data/processed/gta6/act2_channel_tiers.csv
+  comment_timeline: ../../data/processed/gta6/act1_comment_timeline.csv
+  scored_texts: ../../data/processed/gta6/scored_texts.csv
+
+charts:
+  - id: trends_keywords
+    type: line
+    dataset: trends
+    title: "GTA 6 Search Interest Over Time"
+    subtitle: "Google Web Search relative interest (0–100 scale)"
+    badge: "GOOGLE TRENDS"
+    x: date
+    y: ["GTA 6", "GTA VI"]
+    colors: ["#5cd7c1", "#f9445a"]
+    y_label: "Interest"
+    y_max: 100
+
+  - id: trends_region
+    type: horizontal_bar
+    dataset: trends_region
+    title: "Top Regions Searching for GTA 6"
+    subtitle: "Relative regional interest from Google Trends"
+    badge: "TRENDS · REGION"
+    x: country
+    y: interest
+    sort_by: interest
+    ascending: false
+    top_n: 12
+    show_values: true
+    colors: ["#5cd7c1"]
+
+  - id: channel_tiers
+    type: bar
+    dataset: channel_tiers
+    title: "YouTube Toxicity by Channel Tier"
+    subtitle: "Baseline average toxicity vs. top-liked comments"
+    badge: "ACT 2 · TIERS"
+    x: channel_tier
+    y: [baseline_avg_toxicity, top_avg_toxicity]
+    labels: ["All Comments", "Top-Liked Comments"]
+    colors: ["#5cd7c1", "#f9445a"]
+
+  - id: comment_vibe_timeline
+    type: dual_axis
+    dataset: comment_timeline
+    title: "YouTube Comment Sentiment vs. Search Hype"
+    subtitle: "Daily Positive & Negative share (%) overlaid with Google Trends interest"
+    badge: "ACT 1 · VIBE SHIFT"
+    x: day
+    y: [positive_pct, negative_pct]
+    secondary_y: [interest]
+    labels: ["Positive %", "Negative %", "Search Interest"]
+    y_label: "Sentiment %"
+    y_suffix: "%"
+    secondary_y_label: "Trends"
+    colors: ["#83c683", "#f9445a", "#fff59c"]
+
+  - id: complaint_words
+    type: wordcloud
+    dataset: scored_texts
+    title: "The Words Inside the Complaints"
+    subtitle: "Size = how many complaints use the word. Teal = Gameplay, Yellow = Pricing, Red = Technical."
+    badge: "ACT 3 · WORDS"
+    filter: "complaint_category.notna() and complaint_category != ''"
+    text_column: text
+    color_by: complaint_category
+    color_map:
+      "Gameplay & Design": "#5cd7c1"
+      "Pricing / Value": "#fff59c"
+      "Technical / Performance": "#f9445a"
+    extra_stopwords: ["gta", "game", "games", "rockstar", "play", "playing", "played"]
+    top_n: 65
+
+  - id: sentiment_split
+    type: donut
+    dataset: scored_texts
+    title: "Overall Sentiment Breakdown"
+    subtitle: "Across all collected YouTube, Reddit, and Metacritic texts"
+    badge: "SENTIMENT"
+    group_by: sentiment
+    agg: count
+    x: sentiment
+    y: count
+    colors: ["#83c683", "#a1a1aa", "#f9445a"]
