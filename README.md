@@ -398,6 +398,8 @@ Processed tables for a study id:
 
 #### Game rosters (multi-game studies)
 
+**Run everything with one command:** `scripts/run_study.sh` runs every step for `config/studies/ai_games.json` (Reddit, itch.io, Hacker News, Steam, Steam discovery, disclosure labels, discover, score, rank, charts). Name steps to run only those, e.g. `scripts/run_study.sh steam rank charts`; `--list` shows them; `STUDY=config/studies/gta6.json` picks another study. A failed step is reported and the rest still run.
+
 A study can also compare many games. `config/studies/ai_games.json` lists them under `games`: an `id`, `name`, `segment`, and optionally `url`, `aliases`, `steam_appid`, `x_handle`, `launch_posts`, and `claims` (numbers someone else reported, with a `source` link). Names that are also common words take `context`: the name only counts when one of those words is in the same text. URL and Steam store link matches always count.
 
 With `"search_game_names": true` in the `reddit` block, every searched subreddit is also searched for each game's name and aliases. Reddit search now covers the whole study window instead of the last month.
