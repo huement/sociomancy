@@ -24,6 +24,7 @@ from sociomancy.sources.metacritic import collect_metacritic
 from sociomancy.sources.reddit import collect_reddit
 from sociomancy.sources.rank import rank_games
 from sociomancy.sources.score import score_collected
+from sociomancy.sources.study_charts import write_chart_specs
 from sociomancy.sources.steam import collect_steam, discover_steam, snapshot_steam
 from sociomancy.sources.youtube import collect_youtube
 from sociomancy.studies.config import Study, load_study
@@ -113,6 +114,12 @@ def rank_command(args: argparse.Namespace) -> None:
     rank_games(study)
 
 
+def chart_specs_command(args: argparse.Namespace) -> None:
+    study = load_study(args.config)
+    print(f"Study {study.title} ({study.id}): chart specs")
+    write_chart_specs(study)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Collect and score a study from a JSON config.")
     parser.add_argument("config", help="Path to a study JSON file, e.g. config/studies/gta6.json")
@@ -150,6 +157,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     rank = sub.add_parser("rank", help="Score every roster game per segment into leaderboard.csv")
     rank.set_defaults(func=rank_command)
+
+    chart_specs = sub.add_parser(
+        "chart-specs", help="Write one chart spec per available chart to data/processed/{id}/charts/"
+    )
+    chart_specs.set_defaults(func=chart_specs_command)
     return parser
 
 
