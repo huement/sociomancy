@@ -6,6 +6,8 @@
     uv run python src/sociomancy/study.py config/studies/ai_games.json discover-steam
     uv run python src/sociomancy/study.py config/studies/ai_games.json snapshot
     uv run python src/sociomancy/study.py config/studies/ai_games.json discover
+    uv run python src/sociomancy/study.py config/studies/ai_games.json classify-disclosures
+    uv run python src/sociomancy/study.py config/studies/ai_games.json rank
 """
 
 from __future__ import annotations
@@ -14,11 +16,13 @@ import argparse
 from dataclasses import replace
 
 from sociomancy.sources.discover import discover_games
+from sociomancy.sources.disclosures import classify_disclosures
 from sociomancy.sources.google_trends import collect_trends
 from sociomancy.sources.hackernews import collect_hackernews
 from sociomancy.sources.itch import collect_itch
 from sociomancy.sources.metacritic import collect_metacritic
 from sociomancy.sources.reddit import collect_reddit
+from sociomancy.sources.rank import rank_games
 from sociomancy.sources.score import score_collected
 from sociomancy.sources.steam import collect_steam, discover_steam, snapshot_steam
 from sociomancy.sources.youtube import collect_youtube
@@ -98,6 +102,17 @@ def discover_command(args: argparse.Namespace) -> None:
     discover_games(study, top=args.top)
 
 
+def classify_command(args: argparse.Namespace) -> None:
+    study = load_study(args.config)
+    classify_disclosures(study)
+
+
+def rank_command(args: argparse.Namespace) -> None:
+    study = load_study(args.config)
+    print(f"Study {study.title} ({study.id}): reach leaderboard")
+    rank_games(study)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Collect and score a study from a JSON config.")
     parser.add_argument("config", help="Path to a study JSON file, e.g. config/studies/gta6.json")
@@ -129,6 +144,12 @@ def build_parser() -> argparse.ArgumentParser:
     discover = sub.add_parser("discover", help="Suggest new roster games from links in collected Reddit, HN and itch data")
     discover.add_argument("--top", type=int, default=30, help="How many candidates to print")
     discover.set_defaults(func=discover_command)
+
+    classify = sub.add_parser("classify-disclosures", help="Label Steam AI disclosures with the local zero-shot model")
+    classify.set_defaults(func=classify_command)
+
+    rank = sub.add_parser("rank", help="Score every roster game per segment into leaderboard.csv")
+    rank.set_defaults(func=rank_command)
     return parser
 
 

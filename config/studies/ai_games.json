@@ -306,5 +306,15 @@
   ],
   "scoring": {
     "top_per_thread": 3
+  },
+  "weights": {
+    "steam_peak_players": 0.3,
+    "steam_reviews": 0.25,
+    "claimed_players": 0.2,
+    "x_engagement": 0.2,
+    "reddit": 0.15,
+    "trends": 0.1,
+    "hn_points": 0.1,
+    "itch_ratings": 0.1
   }
 }
