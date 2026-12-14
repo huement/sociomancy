@@ -169,36 +169,61 @@ def details_row(payload: dict, appid: int) -> dict:
 
 # ---------------------------------------------------------------- fetching
 
-JSON_WAITS = (5, 15)  # seconds to wait before each retry of a non-JSON answer
+JSON_WAITS = (5, 15)  # seconds to wait before retrying an empty answer
+JSON_HEADERS = {"User-Agent": "sociomancy/0.1 (local research)", "Accept": "application/json"}
 
 
 class SteamNotJSON(RuntimeError):
     """Steam answered with something that is not JSON (empty body, HTML page)."""
 
+    def __init__(self, detail: str, html: bool = False):
+        super().__init__(detail)
+        self.html = html
+
+
+def json_session() -> requests.Session:
+    """A plain session for Steam's JSON endpoints: no store cookies, no browser UA.
+
+    The store session's age-gate and language cookies are for HTML pages. On
+    a live run appreviews answered that session with the store's HTML page.
+    """
+    session = requests.Session()
+    session.headers.update(JSON_HEADERS)
+    return session
+
 
 def steam_json(session: requests.Session, url: str, params: dict, pause: float = 0.0) -> Any:
-    """GET JSON from Steam, retrying empty or HTML answers, which Steam sends when throttling.
+    """GET JSON from Steam.
 
-    Raises SteamNotJSON with the status, content type and start of the body
-    when every attempt fails, so the log says what Steam actually sent.
+    An empty body (Steam throttling) is retried after JSON_WAITS. An HTML page
+    is not retried, since it comes back the same every time. Either way the
+    error names the status, final URL, content type and start of the body.
     """
     detail = ""
     for attempt in range(len(JSON_WAITS) + 1):
-        try:
-            return http_get_json(session, url, params=params, pause=pause)
-        except ValueError:
-            # requests' JSONDecodeError is a ValueError. Look at what came back.
+        response = None
+        for backoff in range(3):
             response = session.get(url, params=params, timeout=30)
-            if response.status_code == 200:
-                try:
-                    return response.json()
-                except ValueError:
-                    pass
-            body = (response.text or "").strip().replace("\n", " ")[:80]
+            if response.status_code == 429 and backoff < 2:
+                time.sleep(5 * (backoff + 1))
+                continue
+            break
+        response.raise_for_status()
+        try:
+            payload = response.json()
+        except ValueError:
+            body = (response.text or "").strip()
             kind = response.headers.get("Content-Type", "?") if hasattr(response, "headers") else "?"
-            detail = f"HTTP {response.status_code}, {kind}, body {body!r}"
-        if attempt < len(JSON_WAITS):
-            time.sleep(JSON_WAITS[attempt])
+            final_url = getattr(response, "url", url)
+            detail = f"HTTP {response.status_code}, {kind}, from {final_url}, body {body[:60].replace(chr(10), ' ')!r}"
+            if body.startswith("<"):
+                raise SteamNotJSON(detail, html=True)
+            if attempt < len(JSON_WAITS):
+                time.sleep(JSON_WAITS[attempt])
+            continue
+        if pause:
+            time.sleep(pause)
+        return payload
     raise SteamNotJSON(detail)
 
 
@@ -211,28 +236,51 @@ def fetch_store_page(session: requests.Session, appid: int) -> dict:
     return parse_store_page(response.text)
 
 
+# Shared for the run: the cookie-free session for JSON endpoints, and how many
+# HTML answers appreviews has sent in a row. Tests replace "session".
+_json_state = {"session": None, "html_answers": 0}
+APPREVIEWS_GIVE_UP = 3  # HTML answers in a row before a run stops asking appreviews
+
+
+def _json() -> requests.Session:
+    if _json_state["session"] is None:
+        _json_state["session"] = json_session()
+    return _json_state["session"]
+
+
 def fetch_review_summary(session: requests.Session, appid: int) -> dict:
-    """Review totals. Falls back to appdetails' recommendation count if appreviews fails."""
-    try:
-        payload = steam_json(
-            session,
-            REVIEWS_URL.format(appid=appid),
-            # num_per_page=0 can come back empty; ask for one review, first page only.
-            params={
-                "json": 1,
-                "filter": "all",
-                "language": "all",
-                "purchase_type": "all",
-                "review_type": "all",
-                "num_per_page": 1,
-                "cursor": "*",
-            },
-        )
-        if isinstance(payload, dict) and payload.get("success") == 1 and payload.get("query_summary"):
-            return {**review_summary_row(payload["query_summary"]), "reviews_from": "appreviews"}
-    except SteamNotJSON as exc:
-        print(f"  [warn] appreviews for {appid} was not JSON ({exc}); using appdetails")
-    details = steam_json(session, DETAILS_URL, params={"appids": appid, "cc": "us", "l": "english"})
+    """Review totals. Falls back to appdetails' recommendation count if appreviews fails.
+
+    appreviews is called on a cookie-free session. After APPREVIEWS_GIVE_UP
+    HTML answers in a row it is skipped for the rest of the run.
+    """
+    payload = None
+    if _json_state["html_answers"] < APPREVIEWS_GIVE_UP:
+        try:
+            payload = steam_json(
+                _json(),
+                REVIEWS_URL.format(appid=appid),
+                # num_per_page=0 can come back empty; ask for one review, first page only.
+                params={
+                    "json": 1,
+                    "filter": "all",
+                    "language": "all",
+                    "purchase_type": "all",
+                    "review_type": "all",
+                    "num_per_page": 1,
+                    "cursor": "*",
+                },
+            )
+            _json_state["html_answers"] = 0
+        except SteamNotJSON as exc:
+            if exc.html:
+                _json_state["html_answers"] += 1
+            print(f"  [warn] appreviews for {appid} was not JSON ({exc}); using appdetails")
+            if _json_state["html_answers"] == APPREVIEWS_GIVE_UP:
+                print("  [warn] appreviews keeps sending HTML; using appdetails for the rest of this run")
+    if isinstance(payload, dict) and payload.get("success") == 1 and payload.get("query_summary"):
+        return {**review_summary_row(payload["query_summary"]), "reviews_from": "appreviews"}
+    details = steam_json(_json(), DETAILS_URL, params={"appids": appid, "cc": "us", "l": "english"})
     entry = (details or {}).get(str(appid)) or {}
     total = ((entry.get("data") or {}).get("recommendations") or {}).get("total")
     if total is None:
@@ -241,12 +289,12 @@ def fetch_review_summary(session: requests.Session, appid: int) -> dict:
 
 
 def fetch_details(session: requests.Session, appid: int) -> dict:
-    payload = steam_json(session, DETAILS_URL, params={"appids": appid, "cc": "us", "l": "english"})
+    payload = steam_json(_json(), DETAILS_URL, params={"appids": appid, "cc": "us", "l": "english"})
     return details_row(payload, appid)
 
 
 def fetch_current_players(session: requests.Session, appid: int) -> int | None:
-    payload = steam_json(session, PLAYERS_URL, params={"appid": appid})
+    payload = steam_json(_json(), PLAYERS_URL, params={"appid": appid})
     response = (payload or {}).get("response") or {}
     if response.get("result") != 1:
         return None
@@ -491,7 +539,7 @@ def fetch_reviews(session: requests.Session, study: Study, appid: int, limit: in
     window_start, _ = study.epoch_bounds()
     while len(reviews) < limit:
         payload = steam_json(
-            session,
+            _json(),
             REVIEWS_URL.format(appid=appid),
             params={
                 "json": 1,
