@@ -21,6 +21,7 @@ TEXT_FILES = {
     "youtube": "youtube_comments.csv",
     "metacritic": "metacritic_reviews.csv",
     "reddit": "reddit_items.csv",
+    "steam": "steam_reviews.csv",
 }
 REQUIRED = [
     "item_id",
