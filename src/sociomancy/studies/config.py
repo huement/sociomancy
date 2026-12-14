@@ -111,6 +111,11 @@ class Study:
     top_per_thread: int
     metacritic_top_fraction: float
     games: tuple[Game, ...] = ()
+    steam_discover_terms: tuple[str, ...] = ()
+    steam_discover_pages: int = 2
+    steam_reviews_per_game: int = 100
+    steam_review_language: str = "english"
+    steam_pause: float = 1.5
 
     @property
     def raw_dir(self) -> Path:
@@ -244,6 +249,7 @@ def load_study(path: str | Path) -> Study:
     reddit = data.get("reddit") or {}
     youtube = data.get("youtube") or {}
     scoring = data.get("scoring") or {}
+    steam = data.get("steam") or {}
 
     subreddits = []
     for index, raw in enumerate(reddit.get("subreddits") or []):
@@ -306,4 +312,9 @@ def load_study(path: str | Path) -> Study:
         top_per_thread=int(scoring.get("top_per_thread", 3)),
         metacritic_top_fraction=float(scoring.get("metacritic_top_fraction", 0.2)),
         games=_parse_games(data.get("games") or [], "games"),
+        steam_discover_terms=tuple(str(term) for term in steam.get("discover_terms") or []),
+        steam_discover_pages=int(steam.get("discover_pages", 2)),
+        steam_reviews_per_game=int(steam.get("reviews_per_game", 100)),
+        steam_review_language=str(steam.get("review_language") or "english"),
+        steam_pause=float(steam.get("pause_seconds", 1.5)),
     )

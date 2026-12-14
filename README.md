@@ -398,6 +398,35 @@ uv run python src/sociomancy/study.py config/studies/ai_games.json collect --sou
 uv run --with pytest pytest tests
 ```
 
+#### Steam
+
+No API key needed. Settings live in the study's `steam` block: `discover_terms`, `discover_pages` (50 games a page), `reviews_per_game`, `review_language`, `pause_seconds`.
+
+```bash
+# Search Steam for the discover terms, read each store page, keep games with an
+# "AI Generated Content Disclosure". Store pages are cached in data/raw/{id}/.
+uv run python src/sociomancy/study.py config/studies/ai_games.json discover-steam
+
+# Players right now, review totals, price and genres for every roster game.
+# Appends to steam_snapshots.csv. Schedule it daily to build a player history.
+uv run python src/sociomancy/study.py config/studies/ai_games.json snapshot
+
+# A snapshot plus recent review text, which `score` then picks up
+uv run python src/sociomancy/study.py config/studies/ai_games.json collect --source steam
+```
+
+Roster games without `steam_appid` are matched by exact title on Steam search; matches are printed and saved to `steam_appids.csv` so they can be copied into the config. `live_generated_hint` flags disclosures that mention real-time or LLM generation. It is a keyword guess, not a classifier.
+
+- `steam_ai_games.csv` — AI-disclosed games found by `discover-steam`, with disclosure text and review totals.
+- `steam_snapshots.csv` — one row per game per snapshot. `steam_summary.csv` — peak and latest players, review totals.
+- `steam_reviews.csv` — review text in the shared text schema (`source` = `steam`, `engagement` = helpful votes).
+
+A daily snapshot on macOS, with `crontab -e`:
+
+```
+0 18 * * * cd ~/Developer/sociomancy && /usr/local/bin/uv run python src/sociomancy/study.py config/studies/ai_games.json snapshot >> data/snapshot.log 2>&1
+```
+
 ## Output Files Generated
 
 - `data/raw/{channel_id}_data.json` — Raw API responses (videos and comment threads).

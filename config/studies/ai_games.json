@@ -183,6 +183,20 @@
       "aliases": []
     }
   ],
+  "steam": {
+    "discover_terms": [
+      "AI",
+      "LLM",
+      "AI NPC",
+      "ChatGPT",
+      "generative AI",
+      "AI dialogue"
+    ],
+    "discover_pages": 2,
+    "reviews_per_game": 100,
+    "review_language": "english",
+    "pause_seconds": 1.5
+  },
   "reddit": {
     "user_agent": "sociomancy/0.1 (ai games study; local research)",
     "search_game_names": true,
