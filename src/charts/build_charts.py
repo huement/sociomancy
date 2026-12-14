@@ -915,6 +915,81 @@ def generate_study_charts(
     )
 
 
+SEGMENT_NAMES = {
+    "built_with_ai": "Built With AI",
+    "runtime_ai": "AI at Runtime",
+    "steam_disclosure": "AI Content on Steam",
+}
+
+
+def generate_leaderboard_charts(
+    study_id: str,
+    processed_dir: str | None = None,
+    output_dir_base: str = "./output_charts",
+    as_png: bool = False,
+    top: int = 10,
+):
+    """Render one reach-score bar chart per segment, and Steam players over time."""
+    src = Path(processed_dir) if processed_dir else Path("data/processed") / study_id
+    board_path = src / "leaderboard.csv"
+    if not board_path.exists():
+        raise FileNotFoundError(f"Missing {board_path}. Run study.py rank first.")
+    ext = "png" if as_png else "mp4"
+    out_dir = Path(output_dir_base) / study_id
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    board = pd.read_csv(board_path)
+    for segment, part in board.groupby("segment", sort=True):
+        part = part.sort_values("reach_score", ascending=False).head(top)
+        used = str(part["metrics_used"].iloc[0] or "").replace(";", ", ").replace("_", " ")
+        render_chart(
+            "study_leaderboard.html",
+            {
+                "title": f"Most Popular AI Games: {SEGMENT_NAMES.get(segment, segment)}",
+                "subtitle": f"Reach score 0-100 from {used or 'no metrics yet'}",
+                "badge": "LEADERBOARD",
+                "names": part["name"].tolist(),
+                "scores": [round(float(v), 1) for v in part["reach_score"]],
+            },
+            out_dir / f"leaderboard_{segment}.{ext}",
+            as_png=as_png,
+        )
+
+    snapshots_path = src / "steam_snapshots.csv"
+    if snapshots_path.exists():
+        snaps = pd.read_csv(snapshots_path)
+        snaps["day"] = snaps["taken_at"].astype(str).str[:10]
+        snaps["current_players"] = pd.to_numeric(snaps["current_players"], errors="coerce")
+        daily = snaps.groupby(["day", "name"])["current_players"].max().unstack("name").sort_index()
+        if len(daily) >= 2:
+            leaders = daily.max().sort_values(ascending=False).head(6).index
+            colors = ["#3DDC84", "#f9445a", "#60a5fa", "#fbbf24", "#c084fc", "#2dd4bf"]
+            series = [
+                {
+                    "name": str(name),
+                    "type": "line",
+                    "smooth": True,
+                    "showSymbol": False,
+                    "lineStyle": {"width": 3},
+                    "itemStyle": {"color": colors[index % len(colors)]},
+                    "data": [None if pd.isna(v) else int(v) for v in daily[name]],
+                }
+                for index, name in enumerate(leaders)
+            ]
+            render_chart(
+                "study_players_line.html",
+                {
+                    "title": "Steam Players Over Time",
+                    "subtitle": "Highest snapshot each day, top games by peak",
+                    "badge": "STEAM",
+                    "days": [_day_label(day) for day in daily.index],
+                    "series": series,
+                },
+                out_dir / f"steam_players.{ext}",
+                as_png=as_png,
+            )
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
         description="Generate animated MP4 or static PNG ECharts visualizations for Sociomancy."
@@ -943,6 +1018,11 @@ if __name__ == "__main__":
         help="Output folder",
     )
     parser.add_argument(
+        "--leaderboard",
+        action="store_true",
+        help="With --study: render the per-segment leaderboard and Steam players charts from leaderboard.csv",
+    )
+    parser.add_argument(
         "--png",
         action="store_true",
         help="Export static PNG images instead of MP4 videos",
@@ -954,6 +1034,8 @@ if __name__ == "__main__":
     if args.topics:
         out_path = "./output_charts/topics" if args.output_dir == "./output_charts" else args.output_dir
         generate_topic_charts(output_dir_base=out_path, as_png=args.png)
+    elif args.study and args.leaderboard:
+        generate_leaderboard_charts(args.study, output_dir_base=args.output_dir, as_png=args.png)
     elif args.study:
         generate_study_charts(args.study, output_dir_base=args.output_dir, as_png=args.png)
     elif args.handle:

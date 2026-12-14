@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block subtitle %}{{ subtitle }}{% endblock %}
+{% block badge %}{{ badge }}{% endblock %}
+
+{% block chart_script %}
+myChart.setOption({
+  animationDuration: 1800,
+  tooltip: { trigger: 'axis' },
+  legend: { top: 8, textStyle: { color: '#d4d4d8', fontSize: 14 } },
+  grid: { left: 90, right: 40, top: 70, bottom: 60 },
+  xAxis: {
+    type: 'category',
+    data: {{ days | tojson }},
+    axisLabel: { color: '#a1a1aa' }
+  },
+  yAxis: {
+    type: 'value',
+    name: 'Players (daily peak of snapshots)',
+    nameTextStyle: { color: '#a1a1aa' },
+    axisLabel: { color: '#a1a1aa' },
+    splitLine: { lineStyle: { color: '#27272a' } }
+  },
+  series: {{ series | tojson }}
+});
+{% endblock %}

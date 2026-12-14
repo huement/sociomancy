@@ -421,6 +421,26 @@ uv run python src/sociomancy/study.py config/studies/ai_games.json collect --sou
 uv run python src/sociomancy/study.py config/studies/ai_games.json discover --top 30
 ```
 
+#### Leaderboard
+
+`rank` joins every source per roster game and scores reach inside each segment (`built_with_ai`, `runtime_ai`, ...). For each metric a segment has (Steam peak players, Steam reviews, claimed players, Reddit score, Hacker News points, itch.io ratings, Google Trends, and X once it exists), a game gets its percentile rank in the segment, 0 when it has none. The reach score is the weighted mean times 100, with the study's `weights` rescaled to the metrics that segment actually has. Segments are never ranked against each other.
+
+```bash
+uv run python src/sociomancy/study.py config/studies/ai_games.json rank
+uv run python src/charts/build_charts.py --study ai_games --leaderboard --png
+```
+
+- `leaderboard.csv` — rank, reach score, every raw metric and its percentile, and which metrics were used.
+- `output_charts/{id}/leaderboard_{segment}.mp4|png` — top 10 per segment. `steam_players.mp4|png` — players over time once `snapshot` has run on two or more days.
+
+#### Labelling Steam AI disclosures
+
+`classify-disclosures` labels each disclosure in `steam_ai_games.csv` with the local `facebook/bart-large-mnli` model on four axes: `ai_runtime` (live or pre_generated), `ai_modality` (art, audio, text, code, 3d), `ai_human_edit` (edited or raw) and `ai_scope` (most or part). `segment_guess` is `runtime_ai` for live content. Nothing is sent to an API.
+
+```bash
+uv run python src/sociomancy/study.py config/studies/ai_games.json classify-disclosures
+```
+
 #### Steam
 
 No API key needed. Settings live in the study's `steam` block: `discover_terms`, `discover_pages` (50 games a page), `reviews_per_game`, `review_language`, `pause_seconds`.

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block subtitle %}{{ subtitle }}{% endblock %}
+{% block badge %}{{ badge }}{% endblock %}
+
+{% block chart_script %}
+myChart.setOption({
+  animationDuration: 1600,
+  tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+  grid: { left: 280, right: 90, top: 40, bottom: 40 },
+  xAxis: {
+    type: 'value',
+    max: 100,
+    name: 'Reach score',
+    nameTextStyle: { color: '#a1a1aa' },
+    axisLabel: { color: '#a1a1aa' },
+    splitLine: { lineStyle: { color: '#27272a' } }
+  },
+  yAxis: {
+    type: 'category',
+    inverse: true,
+    data: {{ names | tojson }},
+    axisLabel: { color: '#ffffff', fontSize: 15, fontWeight: 600 }
+  },
+  series: [
+    {
+      name: 'Reach score',
+      type: 'bar',
+      barMaxWidth: 30,
+      itemStyle: { color: '#3DDC84', borderRadius: [0, 6, 6, 0] },
+      label: { show: true, position: 'right', color: '#d4d4d8', fontSize: 14 },
+      data: {{ scores | tojson }}
+    }
+  ]
+});
+{% endblock %}

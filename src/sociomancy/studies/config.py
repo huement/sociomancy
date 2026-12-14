@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -124,6 +124,7 @@ class Study:
     hn_search_game_names: bool = True
     hn_hits_per_query: int = 100
     discover_ignore_hosts: tuple[str, ...] = ()
+    weights: dict = field(default_factory=dict)
 
     @property
     def raw_dir(self) -> Path:
@@ -336,4 +337,5 @@ def load_study(path: str | Path) -> Study:
         hn_search_game_names=bool(hackernews.get("search_game_names", True)),
         hn_hits_per_query=int(hackernews.get("hits_per_query", 100)),
         discover_ignore_hosts=tuple(str(host).lower() for host in discover.get("ignore_hosts") or []),
+        weights={str(key): float(value) for key, value in (data.get("weights") or {}).items()},
     )
