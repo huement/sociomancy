@@ -25,3 +25,5 @@ output_charts/**/*.png
 _articles/**
 
 *.csv
+
+studies/**/*
