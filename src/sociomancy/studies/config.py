@@ -37,6 +37,51 @@ class Subreddit:
 
 
 @dataclass(frozen=True)
+class Claim:
+    """A number someone else reported, such as a creator's player count."""
+
+    metric: str
+    value: float
+    source: str
+
+
+@dataclass(frozen=True)
+class Game:
+    """One entry in a study's roster. Collected rows are tagged with `id`."""
+
+    id: str
+    name: str
+    segment: str
+    url: str
+    aliases: tuple[str, ...]
+    steam_appid: int | None
+    x_handle: str
+    launch_posts: tuple[str, ...]
+    claims: tuple[Claim, ...]
+    # For names that are also common words ("Oasis", "Combat Mission"): a name
+    # match only counts when one of these words is in the same row. URL and
+    # Steam link matches always count.
+    context: tuple[str, ...] = ()
+
+    @property
+    def match_terms(self) -> tuple[str, ...]:
+        """Names and aliases, longest first, without duplicates."""
+        terms = {self.name.strip(), *(alias.strip() for alias in self.aliases)}
+        return tuple(sorted((term for term in terms if term), key=len, reverse=True))
+
+    @property
+    def host(self) -> str:
+        """The URL without scheme, `www.` or trailing slash, e.g. `swing.earthtojake.com`."""
+        host = self.url.strip().lower()
+        for prefix in ("https://", "http://"):
+            if host.startswith(prefix):
+                host = host[len(prefix):]
+        if host.startswith("www."):
+            host = host[4:]
+        return host.split("?")[0].rstrip("/")
+
+
+@dataclass(frozen=True)
 class Study:
     path: Path
     id: str
@@ -51,6 +96,7 @@ class Study:
     date_slack_days: int
     reddit_user_agent: str
     reddit_search_query: str
+    reddit_search_game_names: bool
     posts_per_sub: int
     comments_per_post: int
     subreddits: tuple[Subreddit, ...]
@@ -64,6 +110,7 @@ class Study:
     complaint_labels: dict[str, str]
     top_per_thread: int
     metacritic_top_fraction: float
+    games: tuple[Game, ...] = ()
 
     @property
     def raw_dir(self) -> Path:
@@ -127,6 +174,46 @@ def _parse_date(value: str, where: str) -> date:
         return date.fromisoformat(value)
     except ValueError as exc:
         raise ValueError(f"{where} must be YYYY-MM-DD, got {value!r}") from exc
+
+
+def _parse_games(raw_games: list, where: str) -> tuple[Game, ...]:
+    games = []
+    seen: set[str] = set()
+    for index, raw in enumerate(raw_games or []):
+        at = f"{where}[{index}]"
+        game_id = str(_require(raw, "id", at))
+        if not game_id.replace("-", "").replace("_", "").isalnum():
+            raise ValueError(f"{at}.id {game_id!r} must be letters, numbers, '_' or '-'.")
+        if game_id in seen:
+            raise ValueError(f"{at}.id {game_id!r} is used twice.")
+        seen.add(game_id)
+
+        appid = raw.get("steam_appid")
+        claims = []
+        for claim_index, claim in enumerate(raw.get("claims") or []):
+            claim_at = f"{at}.claims[{claim_index}]"
+            claims.append(
+                Claim(
+                    metric=str(_require(claim, "metric", claim_at)),
+                    value=float(_require(claim, "value", claim_at)),
+                    source=str(claim.get("source") or ""),
+                )
+            )
+        games.append(
+            Game(
+                id=game_id,
+                name=str(_require(raw, "name", at)),
+                segment=str(raw.get("segment") or ""),
+                url=str(raw.get("url") or ""),
+                aliases=tuple(str(alias) for alias in raw.get("aliases") or []),
+                steam_appid=int(appid) if appid not in (None, "") else None,
+                x_handle=str(raw.get("x_handle") or "").lstrip("@"),
+                launch_posts=tuple(str(post) for post in raw.get("launch_posts") or []),
+                claims=tuple(claims),
+                context=tuple(str(word) for word in raw.get("context") or []),
+            )
+        )
+    return tuple(games)
 
 
 def load_study(path: str | Path) -> Study:
@@ -204,6 +291,7 @@ def load_study(path: str | Path) -> Study:
         date_slack_days=int(metacritic.get("date_slack_days", 0)),
         reddit_user_agent=str(reddit.get("user_agent") or "sociomancy/0.1 (launch study; local research)"),
         reddit_search_query=str(reddit.get("search_query") or ""),
+        reddit_search_game_names=bool(reddit.get("search_game_names", False)),
         posts_per_sub=int(reddit.get("posts_per_sub", 20)),
         comments_per_post=int(reddit.get("comments_per_post", 8)),
         subreddits=tuple(subreddits),
@@ -217,4 +305,5 @@ def load_study(path: str | Path) -> Study:
         complaint_labels=complaints,
         top_per_thread=int(scoring.get("top_per_thread", 3)),
         metacritic_top_fraction=float(scoring.get("metacritic_top_fraction", 0.2)),
+        games=_parse_games(data.get("games") or [], "games"),
     )

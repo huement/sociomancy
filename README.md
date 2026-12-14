@@ -382,6 +382,22 @@ Processed tables for a study id:
 - `act3_complaints.csv` — complaint mix for all negative text versus upvoted text, by source.
 - `daily_by_source.csv` — the same daily sentiment split for each text source.
 
+#### Game rosters (multi-game studies)
+
+A study can also compare many games. `config/studies/ai_games.json` lists them under `games`: an `id`, `name`, `segment`, and optionally `url`, `aliases`, `steam_appid`, `x_handle`, `launch_posts`, and `claims` (numbers someone else reported, with a `source` link). Names that are also common words take `context`: the name only counts when one of those words is in the same text. URL and Steam store link matches always count.
+
+With `"search_game_names": true` in the `reddit` block, every searched subreddit is also searched for each game's name and aliases. Reddit search now covers the whole study window instead of the last month.
+
+Every Reddit row is tagged with the game it mentions (`game_id`, and `game_ids` when it names several). A comment that names no game takes its post's game. Two more tables are written:
+
+- `games.csv` — the roster, including claimed player counts and their source.
+- `reddit_game_mentions.csv` — posts, comments, and total Reddit score per game.
+
+```bash
+uv run python src/sociomancy/study.py config/studies/ai_games.json collect --source reddit
+uv run --with pytest pytest tests
+```
+
 ## Output Files Generated
 
 - `data/raw/{channel_id}_data.json` — Raw API responses (videos and comment threads).

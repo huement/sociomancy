@@ -5,27 +5,89 @@ Otherwise it tries reddit.com's public JSON, then Arctic Shift. Arctic Shift
 returns comments by time, so each thread keeps the highest scores from the
 newest 100. A subreddit with an empty queries list is read as a whole.
 Other subreddits are searched.
+
+With `reddit.search_game_names` set, the names of every roster game are added
+to each searched subreddit's queries. Collected rows are tagged with the roster
+game they mention (`game_id`, `game_ids`), and a per-game mention summary is
+written beside reddit_items.csv.
 """
 
 from __future__ import annotations
 
 import os
 import time
+from datetime import date, datetime, timezone
 
 import pandas as pd
 import requests
 from dotenv import load_dotenv
 
 from sociomancy.sources.cache import cached_fetch, clean_text, http_get_json
+from sociomancy.sources.games import summarize_mentions, tag_games, write_roster
 from sociomancy.sources.windows import iso_day, parse_day
 from sociomancy.studies.config import Study, Subreddit
 
 ARCTIC_ROOT = "https://arctic-shift.photon-reddit.com/api"
 LISTING_PAUSE = 1.2
+# Reddit rejects search queries much past 512 characters.
+MAX_QUERY_CHARS = 400
 BROWSER_UA = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
+
+
+def search_timeframe(span_start: date, today: date | None = None) -> str:
+    """The narrowest Reddit search `t` value that still reaches `span_start`."""
+    today = today or datetime.now(timezone.utc).date()
+    age = (today - span_start).days
+    if age <= 0:
+        return "day"
+    if age < 7:
+        return "week"
+    if age < 30:
+        return "month"
+    if age < 365:
+        return "year"
+    return "all"
+
+
+def _quote(term: str) -> str:
+    term = term.strip().replace('"', "")
+    return f'"{term}"' if " " in term else term
+
+
+def subreddit_queries(study: Study, subreddit: Subreddit) -> tuple[str, ...]:
+    """Search terms for one subreddit: its own queries, plus game names when enabled."""
+    terms = list(subreddit.queries)
+    if study.reddit_search_game_names and not subreddit.whole_subreddit:
+        for game in study.games:
+            terms.extend(game.match_terms)
+    unique = []
+    seen = set()
+    for term in terms:
+        key = term.strip().lower()
+        if key and key not in seen:
+            seen.add(key)
+            unique.append(term.strip())
+    return tuple(unique)
+
+
+def search_batches(terms: tuple[str, ...], limit: int = MAX_QUERY_CHARS) -> list[str]:
+    """Join terms with OR into as few queries as fit under `limit` characters."""
+    batches: list[str] = []
+    current = ""
+    for term in terms:
+        piece = _quote(term)
+        candidate = piece if not current else f"{current} OR {piece}"
+        if current and len(candidate) > limit:
+            batches.append(current)
+            current = piece
+        else:
+            current = candidate
+    if current:
+        batches.append(current)
+    return batches
 
 
 def _headers(study: Study, browser: bool = False) -> dict:
@@ -97,6 +159,7 @@ def _post_row(study: Study, data: dict) -> dict | None:
         "thread_id": post_id,
         "post_title": title,
         "permalink": data.get("permalink") or "",
+        "link_url": "" if data.get("is_self") else str(data.get("url_overridden_by_dest") or data.get("url") or ""),
     }
 
 
@@ -139,51 +202,62 @@ def _fetch_subreddit_posts(
 ) -> list[dict]:
     found: list[dict] = []
     seen: set[str] = set()
-    after = None
     headers = _headers(study, browser=not _uses_oauth(session))
 
-    for _ in range(6):
-        if subreddit.whole_subreddit:
-            url = _listing_url(session, f"/r/{subreddit.name}/new")
-            params: dict = {"limit": 100, "raw_json": 1}
-        else:
-            url = _listing_url(session, f"/r/{subreddit.name}/search")
-            params = {
-                "q": study.reddit_search_query or " OR ".join(subreddit.queries),
-                "restrict_sr": "on",
-                "sort": "new",
-                "t": "month",
-                "limit": 100,
-                "type": "link",
-                "raw_json": 1,
-            }
-        if after:
-            params["after"] = after
-        payload = http_get_json(session, url, params=params, headers=headers, pause=LISTING_PAUSE)
-        children = _listing_children(payload)
-        if not children:
-            break
+    if subreddit.whole_subreddit:
+        searches: list[str | None] = [None]
+    elif study.reddit_search_query and not study.reddit_search_game_names:
+        searches = [study.reddit_search_query]
+    else:
+        searches = search_batches(subreddit_queries(study, subreddit))
+        if study.reddit_search_query:
+            searches.insert(0, study.reddit_search_query)
+    timeframe = search_timeframe(study.span_start)
 
-        oldest = None
-        for child in children:
-            data = child.get("data") or {}
-            post_id = str(data.get("id") or "")
-            day = parse_day(data.get("created_utc"))
-            if day is not None and (oldest is None or day < oldest):
-                oldest = day
-            if not post_id or post_id in seen:
-                continue
-            row = _post_row(study, data)
-            if row is None:
-                continue
-            seen.add(post_id)
-            found.append(row)
-            if len(found) >= limit:
-                return found
+    for query in searches:
+        after = None
+        for _ in range(6):
+            if query is None:
+                url = _listing_url(session, f"/r/{subreddit.name}/new")
+                params: dict = {"limit": 100, "raw_json": 1}
+            else:
+                url = _listing_url(session, f"/r/{subreddit.name}/search")
+                params = {
+                    "q": query,
+                    "restrict_sr": "on",
+                    "sort": "new",
+                    "t": timeframe,
+                    "limit": 100,
+                    "type": "link",
+                    "raw_json": 1,
+                }
+            if after:
+                params["after"] = after
+            payload = http_get_json(session, url, params=params, headers=headers, pause=LISTING_PAUSE)
+            children = _listing_children(payload)
+            if not children:
+                break
 
-        after = (payload.get("data") or {}).get("after")
-        if not after or (oldest is not None and oldest < study.span_start):
-            break
+            oldest = None
+            for child in children:
+                data = child.get("data") or {}
+                post_id = str(data.get("id") or "")
+                day = parse_day(data.get("created_utc"))
+                if day is not None and (oldest is None or day < oldest):
+                    oldest = day
+                if not post_id or post_id in seen:
+                    continue
+                row = _post_row(study, data)
+                if row is None:
+                    continue
+                seen.add(post_id)
+                found.append(row)
+                if len(found) >= limit:
+                    return found
+
+            after = (payload.get("data") or {}).get("after")
+            if not after or (oldest is not None and oldest < study.span_start):
+                break
     return found
 
 
@@ -328,13 +402,14 @@ def _arctic_pages(
 def _arctic_posts(study: Study, session: requests.Session, subreddit: Subreddit, limit: int) -> list[dict]:
     found: list[dict] = []
     seen: set[str] = set()
-    if not subreddit.queries:
+    if subreddit.whole_subreddit:
         _arctic_pages(study, session, subreddit, limit, found, seen, None, (), max_pages=4)
         return found[:limit]
 
+    queries = subreddit_queries(study, subreddit)
     # `title` is indexed. `query` searches the whole subreddit and Arctic Shift
     # answers that with 422 Timeout on busy subs like r/GTA.
-    for title in subreddit.queries:
+    for title in queries:
         timed_out = _arctic_pages(
             study, session, subreddit, limit, found, seen, title, (), max_pages=2
         )
@@ -345,7 +420,7 @@ def _arctic_posts(study: Study, session: requests.Session, subreddit: Subreddit,
     if len(found) < limit:
         print(f"  [reddit] r/{subreddit.name} title search was short; scanning recent posts")
         _arctic_pages(
-            study, session, subreddit, limit, found, seen, None, subreddit.queries, max_pages=4
+            study, session, subreddit, limit, found, seen, None, queries, max_pages=4
         )
     return found[:limit]
 
@@ -433,8 +508,25 @@ def collect_reddit(
         return frame
 
     frame = frame.drop_duplicates(subset=["item_id"]).reset_index(drop=True)
+    if study.games:
+        frame = _tag_with_thread(frame, study)
     out = study.processed_dir / "reddit_items.csv"
     frame.to_csv(out, index=False)
     counts = frame.groupby(["group", "kind"]).size().to_dict()
     print(f"  [saved] {out} ({len(frame)} rows; {counts})")
+    if study.games:
+        write_roster(study)
+        summarize_mentions(study, frame, "reddit")
+    return frame
+
+
+def _tag_with_thread(frame: pd.DataFrame, study: Study) -> pd.DataFrame:
+    """Tag rows by their own text; a comment that names no game inherits its post's game."""
+    frame = tag_games(frame, study.games)
+    posts = frame[(frame["kind"] == "post") & (frame["game_ids"] != "")]
+    by_thread = dict(zip(posts["thread_id"].astype(str), posts["game_ids"]))
+    inherit = (frame["kind"] == "comment") & (frame["game_ids"] == "")
+    inherited = frame.loc[inherit, "thread_id"].astype(str).map(by_thread).fillna("")
+    frame.loc[inherit, "game_ids"] = inherited
+    frame.loc[inherit, "game_id"] = inherited.str.split(";").str[0].fillna("")
     return frame
