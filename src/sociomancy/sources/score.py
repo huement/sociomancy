@@ -22,6 +22,7 @@ TEXT_FILES = {
     "metacritic": "metacritic_reviews.csv",
     "reddit": "reddit_items.csv",
     "steam": "steam_reviews.csv",
+    "hn": "hn_items.csv",
 }
 REQUIRED = [
     "item_id",

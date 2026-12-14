@@ -398,6 +398,29 @@ uv run python src/sociomancy/study.py config/studies/ai_games.json collect --sou
 uv run --with pytest pytest tests
 ```
 
+#### itch.io and Hacker News
+
+Both are free and need no keys.
+
+- `itch` block: `tags` (e.g. `vibe-coding`, `ai-generated`), `sorts` (`top-rated`, `popular`, `newest`, `top-sellers`), `pages` (30 games a page), `read_game_pages` (open each game page for its rating count).
+- `hackernews` block: `queries`, plus `search_game_names` to search each roster game's name and URL. Uses the Algolia API, limited to the study window.
+
+```bash
+uv run python src/sociomancy/study.py config/studies/ai_games.json collect --source itch
+uv run python src/sociomancy/study.py config/studies/ai_games.json collect --source hn
+```
+
+- `itch_games.csv` — games per tag with best browse rank, rating average and count, and the roster game they match.
+- `hn_items.csv` — stories in the shared text schema (`engagement` = points; `score` picks them up). `hn_game_mentions.csv` — stories and points per game.
+
+#### Finding games that are not in the roster yet
+
+`discover` reads the collected Reddit, Hacker News and itch.io tables, pulls every outbound link, and groups them by Steam app, itch.io game, or website. Social, video and image hosts are skipped, and so are links that belong to a roster game. The rest are ranked by how many different places shared them, then by engagement, in `discover_candidates.csv`. Add the real games to `games` in the config by hand. Extra hosts to skip go in `discover.ignore_hosts`.
+
+```bash
+uv run python src/sociomancy/study.py config/studies/ai_games.json discover --top 30
+```
+
 #### Steam
 
 No API key needed. Settings live in the study's `steam` block: `discover_terms`, `discover_pages` (50 games a page), `reviews_per_game`, `review_language`, `pause_seconds`.
