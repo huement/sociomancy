@@ -1,0 +1,266 @@
+{
+  "id": "ai_games",
+  "title": "Most popular AI games",
+  "focus_window": "q4_2026",
+  "windows": [
+    {
+      "name": "q4_2026",
+      "start": "2026-09-15",
+      "end": "2026-12-14"
+    }
+  ],
+  "trends": {
+    "keywords": [
+      "inZOI",
+      "AI Dungeon",
+      "Suck Up",
+      "Infinite Craft"
+    ]
+  },
+  "games": [
+    {
+      "id": "swing_city",
+      "name": "Swing City",
+      "segment": "built_with_ai",
+      "url": "https://swing.earthtojake.com",
+      "aliases": [],
+      "x_handle": "earthtojake",
+      "launch_posts": [
+        "https://x.com/earthtojake/status/2132378184121471329"
+      ],
+      "claims": [
+        {
+          "metric": "players",
+          "value": 70000,
+          "source": "https://x.com/earthtojake/status/2132378184121471329"
+        }
+      ]
+    },
+    {
+      "id": "ww2_dogfight_arena",
+      "name": "WW2 Dogfight Arena",
+      "segment": "built_with_ai",
+      "aliases": []
+    },
+    {
+      "id": "vibe_sail",
+      "name": "Vibe Sail",
+      "segment": "built_with_ai",
+      "aliases": []
+    },
+    {
+      "id": "combat_mission",
+      "name": "Combat Mission",
+      "segment": "built_with_ai",
+      "aliases": [],
+      "context": [
+        "vibe",
+        "vibecoded",
+        "vibe-coded",
+        "AI",
+        "browser",
+        "Maconi"
+      ]
+    },
+    {
+      "id": "battle_tank",
+      "name": "Battle Tank",
+      "segment": "built_with_ai",
+      "aliases": [],
+      "context": [
+        "vibe",
+        "vibecoded",
+        "vibe-coded",
+        "AI",
+        "browser"
+      ]
+    },
+    {
+      "id": "space_balls",
+      "name": "Space Balls",
+      "segment": "built_with_ai",
+      "aliases": [],
+      "context": [
+        "vibe",
+        "vibecoded",
+        "vibe-coded",
+        "agar",
+        "browser"
+      ]
+    },
+    {
+      "id": "succession_of_changing_kings",
+      "name": "The Succession of Changing Kings",
+      "segment": "built_with_ai",
+      "aliases": [
+        "Succession of Changing Kings"
+      ]
+    },
+    {
+      "id": "orion_wars",
+      "name": "Orion Wars",
+      "segment": "built_with_ai",
+      "aliases": [],
+      "context": [
+        "vibe",
+        "AI",
+        "game"
+      ]
+    },
+    {
+      "id": "codex_mortis",
+      "name": "Codex Mortis",
+      "segment": "built_with_ai",
+      "aliases": []
+    },
+    {
+      "id": "suck_up",
+      "name": "Suck Up!",
+      "segment": "runtime_ai",
+      "aliases": []
+    },
+    {
+      "id": "ai2u",
+      "name": "AI2U: With You 'Til The End",
+      "segment": "runtime_ai",
+      "aliases": [
+        "AI2U",
+        "With You Til The End"
+      ]
+    },
+    {
+      "id": "ai_dungeon",
+      "name": "AI Dungeon",
+      "segment": "runtime_ai",
+      "url": "https://aidungeon.com",
+      "aliases": [
+        "AIDungeon"
+      ]
+    },
+    {
+      "id": "vaudeville",
+      "name": "Vaudeville",
+      "segment": "runtime_ai",
+      "aliases": [],
+      "context": [
+        "game",
+        "detective",
+        "Steam",
+        "AI"
+      ]
+    },
+    {
+      "id": "whispers_from_the_star",
+      "name": "Whispers from the Star",
+      "segment": "runtime_ai",
+      "aliases": []
+    },
+    {
+      "id": "infinite_craft",
+      "name": "Infinite Craft",
+      "segment": "runtime_ai",
+      "url": "https://neal.fun/infinite-craft",
+      "aliases": []
+    },
+    {
+      "id": "oasis",
+      "name": "Oasis",
+      "segment": "runtime_ai",
+      "aliases": [
+        "Decart Oasis"
+      ],
+      "context": [
+        "Decart",
+        "Etched",
+        "AI",
+        "Minecraft"
+      ]
+    },
+    {
+      "id": "inzoi",
+      "name": "inZOI",
+      "segment": "runtime_ai",
+      "aliases": []
+    }
+  ],
+  "reddit": {
+    "user_agent": "sociomancy/0.1 (ai games study; local research)",
+    "search_game_names": true,
+    "posts_per_sub": 100,
+    "comments_per_post": 10,
+    "sort_comments_by": "score",
+    "subreddits": [
+      {
+        "name": "aigamedev",
+        "queries": []
+      },
+      {
+        "name": "vibecoding",
+        "queries": [
+          "game"
+        ]
+      },
+      {
+        "name": "VibeCodeDevs",
+        "queries": [
+          "game"
+        ]
+      },
+      {
+        "name": "WebGames",
+        "queries": []
+      },
+      {
+        "name": "IndieDev",
+        "queries": [
+          "AI game",
+          "vibe coded"
+        ]
+      },
+      {
+        "name": "gamedev",
+        "queries": [
+          "AI game",
+          "vibe coded"
+        ]
+      },
+      {
+        "name": "AIDungeon",
+        "queries": []
+      },
+      {
+        "name": "inZOI",
+        "queries": []
+      },
+      {
+        "name": "gaming",
+        "queries": [
+          "AI game"
+        ]
+      },
+      {
+        "name": "pcgaming",
+        "queries": [
+          "AI game"
+        ]
+      }
+    ]
+  },
+  "complaints": [
+    {
+      "name": "AI slop / low effort",
+      "hypothesis": "about the game being low-effort AI slop or AI-generated junk"
+    },
+    {
+      "name": "Ethics / artists",
+      "hypothesis": "about AI taking work from artists or being unethical"
+    },
+    {
+      "name": "Bugs / quality",
+      "hypothesis": "about bugs, crashes, or poor quality"
+    }
+  ],
+  "scoring": {
+    "top_per_thread": 3
+  }
+}
