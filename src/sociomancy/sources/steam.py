@@ -169,6 +169,38 @@ def details_row(payload: dict, appid: int) -> dict:
 
 # ---------------------------------------------------------------- fetching
 
+JSON_WAITS = (5, 15)  # seconds to wait before each retry of a non-JSON answer
+
+
+class SteamNotJSON(RuntimeError):
+    """Steam answered with something that is not JSON (empty body, HTML page)."""
+
+
+def steam_json(session: requests.Session, url: str, params: dict, pause: float = 0.0) -> Any:
+    """GET JSON from Steam, retrying empty or HTML answers, which Steam sends when throttling.
+
+    Raises SteamNotJSON with the status, content type and start of the body
+    when every attempt fails, so the log says what Steam actually sent.
+    """
+    detail = ""
+    for attempt in range(len(JSON_WAITS) + 1):
+        try:
+            return http_get_json(session, url, params=params, pause=pause)
+        except ValueError:
+            # requests' JSONDecodeError is a ValueError. Look at what came back.
+            response = session.get(url, params=params, timeout=30)
+            if response.status_code == 200:
+                try:
+                    return response.json()
+                except ValueError:
+                    pass
+            body = (response.text or "").strip().replace("\n", " ")[:80]
+            kind = response.headers.get("Content-Type", "?") if hasattr(response, "headers") else "?"
+            detail = f"HTTP {response.status_code}, {kind}, body {body!r}"
+        if attempt < len(JSON_WAITS):
+            time.sleep(JSON_WAITS[attempt])
+    raise SteamNotJSON(detail)
+
 
 def fetch_store_page(session: requests.Session, appid: int) -> dict:
     response = session.get(STORE_PAGE.format(appid=appid), params={"l": "english"}, timeout=20)
@@ -180,23 +212,41 @@ def fetch_store_page(session: requests.Session, appid: int) -> dict:
 
 
 def fetch_review_summary(session: requests.Session, appid: int) -> dict:
-    payload = http_get_json(
-        session,
-        REVIEWS_URL.format(appid=appid),
-        params={"json": 1, "language": "all", "purchase_type": "all", "num_per_page": 0},
-    )
-    if payload.get("success") != 1:
+    """Review totals. Falls back to appdetails' recommendation count if appreviews fails."""
+    try:
+        payload = steam_json(
+            session,
+            REVIEWS_URL.format(appid=appid),
+            # num_per_page=0 can come back empty; ask for one review, first page only.
+            params={
+                "json": 1,
+                "filter": "all",
+                "language": "all",
+                "purchase_type": "all",
+                "review_type": "all",
+                "num_per_page": 1,
+                "cursor": "*",
+            },
+        )
+        if isinstance(payload, dict) and payload.get("success") == 1 and payload.get("query_summary"):
+            return {**review_summary_row(payload["query_summary"]), "reviews_from": "appreviews"}
+    except SteamNotJSON as exc:
+        print(f"  [warn] appreviews for {appid} was not JSON ({exc}); using appdetails")
+    details = steam_json(session, DETAILS_URL, params={"appids": appid, "cc": "us", "l": "english"})
+    entry = (details or {}).get(str(appid)) or {}
+    total = ((entry.get("data") or {}).get("recommendations") or {}).get("total")
+    if total is None:
         return {}
-    return review_summary_row(payload.get("query_summary") or {})
+    return {"total_reviews": int(total), "reviews_from": "appdetails"}
 
 
 def fetch_details(session: requests.Session, appid: int) -> dict:
-    payload = http_get_json(session, DETAILS_URL, params={"appids": appid, "cc": "us", "l": "english"})
+    payload = steam_json(session, DETAILS_URL, params={"appids": appid, "cc": "us", "l": "english"})
     return details_row(payload, appid)
 
 
 def fetch_current_players(session: requests.Session, appid: int) -> int | None:
-    payload = http_get_json(session, PLAYERS_URL, params={"appid": appid})
+    payload = steam_json(session, PLAYERS_URL, params={"appid": appid})
     response = (payload or {}).get("response") or {}
     if response.get("result") != 1:
         return None
@@ -207,7 +257,7 @@ def search_store(session: requests.Session, term: str, pages: int, pause: float)
     """Joined results HTML for up to `pages` pages of 50 games."""
     chunks = []
     for page in range(pages):
-        payload = http_get_json(
+        payload = steam_json(
             session,
             SEARCH_URL,
             params={
@@ -241,7 +291,7 @@ def resolve_appids(study: Study, session: requests.Session) -> dict[str, int]:
             continue
         try:
             html = search_store(session, game.name, pages=1, pause=study.steam_pause)
-        except requests.RequestException as exc:
+        except (requests.RequestException, SteamNotJSON) as exc:
             print(f"  [skip] Steam search for {game.name}: {exc}")
             continue
         wanted = {normalize_title(term) for term in game.match_terms}
@@ -287,7 +337,7 @@ def discover_steam(
         print(f"  [steam] searching {term!r}")
         try:
             html = search_store(session, term, pages, study.steam_pause)
-        except requests.RequestException as exc:
+        except (requests.RequestException, SteamNotJSON) as exc:
             print(f"  [skip] search {term!r}: {exc}")
             continue
         for appid in parse_search_appids(html):
@@ -314,7 +364,7 @@ def discover_steam(
         try:
             row.update(fetch_review_summary(session, appid))
             time.sleep(study.steam_pause)
-        except requests.RequestException as exc:
+        except (requests.RequestException, SteamNotJSON) as exc:
             print(f"  [warn] reviews for {appid}: {exc}")
         rows.append(row)
     pages_cache.write_text(json.dumps(cached, indent=2), encoding="utf-8")
@@ -356,7 +406,7 @@ def snapshot_steam(
         ):
             try:
                 value = fetch(session, appid)
-            except (requests.RequestException, ValueError) as exc:
+            except (requests.RequestException, ValueError, SteamNotJSON) as exc:
                 print(f"  [warn] {label} for {game_id}: {exc}")
                 continue
             if label == "players":
@@ -440,7 +490,7 @@ def fetch_reviews(session: requests.Session, study: Study, appid: int, limit: in
     cursor = "*"
     window_start, _ = study.epoch_bounds()
     while len(reviews) < limit:
-        payload = http_get_json(
+        payload = steam_json(
             session,
             REVIEWS_URL.format(appid=appid),
             params={
@@ -484,7 +534,7 @@ def collect_steam_reviews(
             try:
                 out[game.id] = {"appid": appid, "reviews": fetch_reviews(session, study, appid, study.steam_reviews_per_game)}
                 print(f"  [steam] {game.name}: {len(out[game.id]['reviews'])} reviews")
-            except requests.RequestException as exc:
+            except (requests.RequestException, SteamNotJSON) as exc:
                 print(f"  [skip] reviews for {game.name}: {exc}")
         return out
 

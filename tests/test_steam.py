@@ -54,12 +54,15 @@ class FakeResponse:
         self._payload = payload
         self.text = text
         self.status_code = status
+        self.headers = {"Content-Type": "application/json" if payload is not None else "text/html"}
 
     def raise_for_status(self):
         if self.status_code >= 400:
             raise steam.requests.HTTPError(str(self.status_code))
 
     def json(self):
+        if self._payload is None:
+            raise ValueError("Expecting value: line 1 column 1 (char 0)")
         return self._payload
 
 
@@ -68,8 +71,9 @@ class FakeSteam:
 
     pages = {111: STORE_PAGE, 222: PLAIN_PAGE, 333: PREGEN_PAGE}
 
-    def __init__(self):
+    def __init__(self, empty_reviews: int = 0):
         self.calls: list[str] = []
+        self.empty_reviews = empty_reviews  # appreviews answers this many times with an empty body
 
     def get(self, url, params=None, headers=None, timeout=None):
         params = params or {}
@@ -82,7 +86,10 @@ class FakeSteam:
                 return FakeResponse(url, {"results_html": "", "total_count": 3})
             return FakeResponse(url, {"results_html": SEARCH_HTML, "total_count": 3})
         if url.startswith("https://store.steampowered.com/appreviews/"):
-            if params.get("num_per_page") == 0:
+            if self.empty_reviews > 0:
+                self.empty_reviews -= 1
+                return FakeResponse(url, None, text="")
+            if params.get("filter") == "all":
                 return FakeResponse(
                     url,
                     {
@@ -136,6 +143,7 @@ class FakeSteam:
                             "release_date": {"date": "Dec 1, 2024"},
                             "genres": [{"description": "Indie"}, {"description": "Simulation"}],
                             "developers": ["Proxima"],
+                            "recommendations": {"total": 187},
                         },
                     }
                 },
@@ -148,6 +156,7 @@ class FakeSteam:
 @pytest.fixture()
 def study(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(steam, "JSON_WAITS", (0, 0))
     loaded = load_study(ROOT / "config/studies/ai_games.json")
     return replace(loaded, steam_pause=0.0, steam_discover_terms=("AI",), steam_discover_pages=2)
 
@@ -205,3 +214,23 @@ def test_reviews_keep_window_and_text_schema(study):
     from sociomancy.sources.score import REQUIRED
 
     assert all(col in frame.columns for col in REQUIRED)
+
+
+def test_review_summary_retries_empty_body(study):
+    fake = FakeSteam(empty_reviews=2)  # first answer and the re-check are both empty
+    summary = steam.fetch_review_summary(fake, 333)
+    assert summary["total_reviews"] == 200
+    assert summary["reviews_from"] == "appreviews"
+
+
+def test_review_summary_falls_back_to_appdetails(study, capsys):
+    fake = FakeSteam(empty_reviews=99)
+    summary = steam.fetch_review_summary(fake, 333)
+    assert summary == {"total_reviews": 187, "reviews_from": "appdetails"}
+    assert "was not JSON (HTTP 200, text/html" in capsys.readouterr().out
+
+
+def test_discover_survives_empty_review_answers(study):
+    frame = steam.discover_steam(study, session=FakeSteam(empty_reviews=99))
+    assert list(frame["steam_appid"]) == [111, 333]
+    assert list(frame["reviews_from"]) == ["appdetails", "appdetails"]
