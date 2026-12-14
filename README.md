@@ -421,10 +421,10 @@ Roster games without `steam_appid` are matched by exact title on Steam search; m
 - `steam_snapshots.csv` — one row per game per snapshot. `steam_summary.csv` — peak and latest players, review totals.
 - `steam_reviews.csv` — review text in the shared text schema (`source` = `steam`, `engagement` = helpful votes).
 
-A daily snapshot on macOS, with `crontab -e`:
+A daily snapshot on macOS, with `crontab -e` (use your checkout path, and the output of `which uv` if cron cannot find it):
 
 ```
-0 18 * * * cd ~/Developer/sociomancy && /usr/local/bin/uv run python src/sociomancy/study.py config/studies/ai_games.json snapshot >> data/snapshot.log 2>&1
+0 18 * * * cd /path/to/sociomancy && uv run python src/sociomancy/study.py config/studies/ai_games.json snapshot >> data/snapshot.log 2>&1
 ```
 
 ## Output Files Generated
